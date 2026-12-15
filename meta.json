@@ -1,0 +1,21 @@
+{
+  "title": "KvK Signup (Kingshot kingdom tool)",
+  "author": "Dr. Dan (ItsDrDan)",
+  "description": "Personal project, not a class tool: a signup page for a Kingshot kingdom's KvK prep. Members type what they plan to spend each prep day and pick times for King's Castle positions; contested times go to the member who gains the most points. Also rally leads and teams, ready-to-paste kingdom messages, Discord posts and slot reminders.",
+  "version": "0.1",
+  "status": "working; live on Firebase project kvk-signup-d6fda; not published to GitHub yet",
+  "display": false,
+  "kind": "not a study game: keep off the Study Hub and the FCC-Chem/tools catalog",
+  "provides": [
+    {
+      "what": "Slot assignment that gives the best total: members ranked by score, placed with augmenting paths so a higher-ranked member moves to another picked time instead of bumping someone out",
+      "where": "engine.js (assign)",
+      "use": "KvkEngine.assign(settings, day, position, signups, pins); tested by tools/test-engine.js"
+    },
+    {
+      "what": "Small storage layer with the same calls for Firebase Realtime Database and localStorage",
+      "where": "store.js",
+      "use": "KvkStore(code) → init(), watch(path, cb), set(path, value)"
+    }
+  ]
+}
