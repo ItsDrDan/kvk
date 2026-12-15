@@ -26,6 +26,16 @@
   function utc(ms) { var t = new Date(ms); return pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()); }
   function local(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function localDay(ms) { return new Date(ms).toLocaleDateString([], { weekday: 'short' }); }
+  function tzUtc() { return localStorage.getItem('kvk-tz') === 'utc'; }
+  function utcDay(ms) { return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }); }
+  function when(ms) { return tzUtc() ? utcDay(ms) + ' ' + utc(ms) + ' UTC' : localDay(ms) + ' ' + local(ms); }
+  function alt(ms) { return tzUtc() ? localDay(ms) + ' ' + local(ms) + ' your time' : utc(ms) + ' UTC'; }
+  function tzPills() {
+    var u = tzUtc();
+    return '<div class="pills" role="group" aria-label="Time zone for times"><span class="sub" style="align-self:center">Show times in</span>' +
+      '<button class="small' + (u ? '' : ' on') + '" data-act="tz" data-tz="local" aria-pressed="' + !u + '">My local time</button>' +
+      '<button class="small' + (u ? ' on' : '') + '" data-act="tz" data-tz="utc" aria-pressed="' + u + '">UTC (game time)</button></div>';
+  }
   function utcDate(ms) { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
   function today() { var d = Math.floor((Date.now() - E.num(st().kvkStart)) / 86400000) + 1; return Math.min(5, Math.max(1, d)); }
   function until(ms) {
@@ -153,12 +163,12 @@
     html += '<div class="card"><h2>' + (ui.act ? 'Their slots' : 'Your slots') + '</h2>';
     if (!mine.length) html += '<p class="sub">No slot yet. Officers publish the schedule after signups close.</p>';
     else html += '<table>' + mine.map(function (s) {
-      return '<tr><td>Day ' + s.d + ' · ' + h(posById(s.p).name) + '</td><td>' + localDay(s.at) + ' ' + local(s.at) + ' <span class="mute">(' + utc(s.at) + ' UTC)</span></td><td class="n">' + until(s.at) + '</td></tr>';
+      return '<tr><td>Day ' + s.d + ' · ' + h(posById(s.p).name) + '</td><td>' + when(s.at) + ' <span class="mute">(' + alt(s.at) + ')</span></td><td class="n">' + until(s.at) + '</td></tr>';
     }).join('') + '</table>';
     if (!ui.act && 'Notification' in window && Notification.permission === 'default') html += '<div class="btns"><button class="small" data-act="notif">Alert me on this device before my slot</button></div><p class="sub">Alerts only show while this page is open.</p>';
     html += '</div>';
 
-    html += dayPills();
+    html += dayPills() + tzPills();
     var pts = E.planPoints(st(), d, dr.plan);
     html += '<div class="card"><h2>Day ' + d + ': ' + h(dd.theme) + ' <span class="tag">' + utcDate(slotStart(d, 0)) + ' UTC</span></h2>' +
       '<p class="sub">Type what you plan to spend this day. Leave a box empty if you won\'t use that item.</p>';
@@ -182,13 +192,13 @@
         '<span class="sub">If two people want the same time, it goes to the one with ' + (st().rankMode === 'total' ? 'the most planned points that day' : 'the most extra points from the buff') + '.</span></p>' +
         '<div class="btns" style="margin:0 0 10px"><button data-act="wantToggle" data-pos="' + h(p.id) + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + (on ? '✓ I want this position' : 'I want this position') + '</button></div>';
       if (on) {
-        html += '<p class="sub">Tap every time you could take it (' + n(st().slotMinutes) + ' minutes each, shown in your local time). More times picked means a better chance. ' + picks.length + ' picked.</p><div class="grid">';
+        html += '<p class="sub">Tap every time you could take it (' + n(st().slotMinutes) + ' minutes each, shown in ' + (tzUtc() ? 'UTC' : 'your local time') + '). More times picked means a better chance. ' + picks.length + ' picked.</p><div class="grid">';
         for (var i = 0; i < E.slotCount(st()); i++) {
           var cnt = 0;
           Object.keys(others).forEach(function (o) { if (o !== u && others[o].want && others[o].want[p.id] && E.arr(others[o].want[p.id].slots).map(Number).indexOf(i) >= 0) cnt++; });
           var past = slotEnd(d, i) < Date.now(), sel = picks.indexOf(i) >= 0, at = slotStart(d, i);
           html += '<button class="slot' + (sel ? ' on' : '') + (past ? ' past' : '') + '" data-act="slot" data-pos="' + h(p.id) + '" data-slot="' + i + '" aria-pressed="' + sel + '"' + (past ? ' disabled' : '') + '>' +
-            localDay(at) + ' ' + local(at) + '<small>' + (pub[i] ? (pub[i] === u ? 'yours' : 'taken') : (cnt ? cnt + ' other' + (cnt > 1 ? 's' : '') : 'open')) + '</small></button>';
+            when(at) + '<small>' + (pub[i] ? (pub[i] === u ? 'yours' : 'taken') : (cnt ? cnt + ' other' + (cnt > 1 ? 's' : '') : 'open')) + '</small></button>';
         }
         html += '</div>';
       }
@@ -210,7 +220,7 @@
   function computed(d, p) { return E.assign(st(), d, p, S.signups[d] || {}, (S.pins[d] || {})[p.id] || {}); }
   function slotMap(res) { var m = {}; Object.keys(res.slots).forEach(function (i) { m[i] = res.slots[i].uid; }); return m; }
   function vSchedule() {
-    var d = ui.day, html = dayPills(), sus = S.signups[d] || {}, tot = 0, off = isOfficer();
+    var d = ui.day, html = dayPills() + tzPills(), sus = S.signups[d] || {}, tot = 0, off = isOfficer();
     Object.keys(sus).forEach(function (u) { tot += E.planPoints(st(), d, sus[u].plan).total; });
     html += '<div class="card"><h2>Day ' + d + ': ' + h(E.dayDef(st(), d).theme) + '</h2><div class="row"><div><div class="sub">Members signed up</div><div class="big">' + Object.keys(sus).length + '</div></div>' +
       '<div><div class="sub">Planned kingdom points</div><div class="big">' + n(tot) + '</div></div></div></div>';
@@ -228,7 +238,7 @@
         var who = show[i];
         if (!who && !all) continue;
         var at = slotStart(d, i), pinned = off && res.slots[i] && res.slots[i].pinned;
-        rows += '<tr' + (who === me ? ' style="background:var(--card2)"' : '') + '><td>' + localDay(at) + ' ' + local(at) + '<br><span class="mute">' + utc(at) + ' UTC</span></td><td>' +
+        rows += '<tr' + (who === me ? ' style="background:var(--card2)"' : '') + '><td>' + when(at) + '<br><span class="mute">' + alt(at) + '</span></td><td>' +
           (who ? h(mname(who)) + (who === me ? ' <span class="tag gold">you</span>' : '') + (pinned ? ' <span class="tag">set by officer</span>' : '') : '<span class="mute">open</span>') + '</td>';
         if (off) {
           rows += '<td><select aria-label="Set who holds ' + utc(at) + ' UTC" data-pin="' + i + '" data-pos="' + h(p.id) + '"><option value="">Auto</option>' +
@@ -255,7 +265,7 @@
 
   // ---------- Rallies ----------
   function getRally() {
-    if (!ui.rally || ui.rally.u !== uid()) { var r = S.pool[uid()] || {}; ui.rally = { u: uid(), role: r.role || '', cap: r.cap || '', march: r.march || '', troop: r.troop || '', hero: r.hero || '', hours: r.hours || '' }; }
+    if (!ui.rally || ui.rally.u !== uid()) { var r = S.pool[uid()] || {}; ui.rally = { u: uid(), role: r.role || '', cap: r.cap || '', march: r.march || '', troop: r.troop || '', hero: r.hero || '', hours: r.hours || '', tc: r.tc || '', tier: r.tier || '' }; }
     return ui.rally;
   }
   function inTeam(u) { return Object.keys(S.teams).some(function (t) { return S.teams[t].lead === u || (S.teams[t].joiners || {})[u]; }); }
@@ -267,6 +277,8 @@
       '<div><label for="rm">Your march size (troops)</label><input id="rm" data-rally="march" type="number" min="0" inputmode="numeric" value="' + h(r.march) + '"></div>' +
       '<div><label for="rc">Rally capacity, leads only (total troops)</label><input id="rc" data-rally="cap" type="number" min="0" inputmode="numeric" value="' + h(r.cap) + '"></div></div><div class="row">' +
       '<div><label for="rt">Main troop type</label><select id="rt" data-rally="troop">' + opt('', 'Pick', r.troop) + opt('Infantry', 'Infantry', r.troop) + opt('Cavalry', 'Cavalry', r.troop) + opt('Archers', 'Archers', r.troop) + opt('Mixed', 'Mixed', r.troop) + '</select></div>' +
+      '<div><label for="rtc">Town Center level</label><input id="rtc" data-rally="tc" type="number" min="1" max="99" inputmode="numeric" value="' + h(r.tc) + '"></div>' +
+      '<div><label for="rti">Highest troop tier</label><select id="rti" data-rally="tier">' + opt('', 'Pick', String(r.tier)) + Object.keys(st().troopPts || E.TROOP_PTS).map(function (k) { return opt(k, 'T' + k, String(r.tier)); }).join('') + '</select></div></div><div class="row">' +
       '<div><label for="rh">Best joiner hero</label><input id="rh" data-rally="hero" maxlength="30" autocomplete="off" value="' + h(r.hero) + '"></div>' +
       '<div><label for="ro">Hours you can play (UTC)</label><input id="ro" data-rally="hours" maxlength="40" autocomplete="off" placeholder="for example 12:00 to 16:00" value="' + h(r.hours) + '"></div></div>' +
       '<div class="btns"><button class="primary" data-act="saveRally">Save rally info</button></div></div>';
@@ -301,8 +313,8 @@
       html += '</div>';
     });
     var pool = Object.keys(S.pool).filter(function (u) { return S.pool[u].role; }).sort(function (a, b) { return E.num(S.pool[b].cap) - E.num(S.pool[a].cap) || E.num(S.pool[b].march) - E.num(S.pool[a].march); });
-    html += '<div class="card"><h2>Everyone available (' + pool.length + ')</h2>' + (pool.length ? '<div class="scroll"><table><tr><th>Member</th><th>Role</th><th class="n">Rally cap.</th><th class="n">March</th><th>Type</th><th>Hours (UTC)</th><th>Team</th></tr>' + pool.map(function (u) {
-      var q = S.pool[u]; return '<tr><td>' + h(mname(u)) + '</td><td>' + { lead: 'Lead', join: 'Joiner', both: 'Either' }[q.role] + '</td><td class="n">' + (q.cap ? n(q.cap) : '') + '</td><td class="n">' + n(q.march) + '</td><td>' + h(q.troop) + '</td><td>' + h(q.hours) + '</td><td>' + (inTeam(u) ? '<span class="good">placed</span>' : '<span class="mute">free</span>') + '</td></tr>';
+    html += '<div class="card"><h2>Kingdom roster (' + pool.length + ')</h2><p class="sub">Everyone who filled in rally info, from every alliance.</p>' + (pool.length ? '<div class="scroll"><table><tr><th>Member</th><th>Role</th><th class="n">TC</th><th>Tier</th><th class="n">Rally cap.</th><th class="n">March</th><th>Type</th><th>Hours (UTC)</th><th>Team</th></tr>' + pool.map(function (u) {
+      var q = S.pool[u]; return '<tr><td>' + h(mname(u)) + '</td><td>' + { lead: 'Lead', join: 'Joiner', both: 'Either' }[q.role] + '</td><td class="n">' + (q.tc || '') + '</td><td>' + (q.tier ? 'T' + h(q.tier) : '') + '</td><td class="n">' + (q.cap ? n(q.cap) : '') + '</td><td class="n">' + n(q.march) + '</td><td>' + h(q.troop) + '</td><td>' + h(q.hours) + '</td><td>' + (inTeam(u) ? '<span class="good">placed</span>' : '<span class="mute">free</span>') + '</td></tr>';
     }).join('') + '</table></div>' : '<p class="sub">Nobody has filled in rally info yet.</p>') + '</div>';
     return html;
   }
@@ -499,7 +511,8 @@
     var a = b.dataset.act, d = ui.day, u = uid(), dr;
     if (a === 'setup') {
       save('owner', me).then(function () { return save('settings', E.defaultSettings()); }).then(function () { ui.tab = 'admin'; toast('Kingdom set up. Check the settings, then share the link.'); render(true); });
-    } else if (a === 'actStop') { ui.act = null; render(true); }
+    } else if (a === 'tz') { localStorage.setItem('kvk-tz', b.dataset.tz); render(true); }
+    else if (a === 'actStop') { ui.act = null; render(true); }
     else if (a === 'saveProf') {
       var pr = getProf(), nm = pr.name.trim();
       if (!nm) return toast('Type the name you use in the game.');
@@ -534,7 +547,7 @@
       var r = getRally();
       if (/lead|both/.test(r.role) && !E.num(r.cap)) return toast('Rally leads: type your rally capacity.');
       if (r.role && !E.num(r.march)) return toast('Type your march size.');
-      save('rally/pool/' + u, r.role ? { role: r.role, cap: E.num(r.cap), march: E.num(r.march), troop: r.troop, hero: r.hero.slice(0, 30), hours: r.hours.slice(0, 40) } : null).then(function () { toast('Rally info saved.'); render(true); });
+      save('rally/pool/' + u, r.role ? { role: r.role, cap: E.num(r.cap), march: E.num(r.march), troop: r.troop, hero: r.hero.slice(0, 30), hours: r.hours.slice(0, 40), tc: Math.min(99, Math.round(E.num(r.tc))), tier: Math.min(11, Math.round(E.num(r.tier))) } : null).then(function () { toast('Rally info saved.'); render(true); });
     } else if (a === 'buildTeams') {
       var leads = [], joins = [];
       Object.keys(S.pool).forEach(function (x) {

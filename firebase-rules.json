@@ -12,7 +12,9 @@
         "officers": {
           ".read": "auth != null",
           ".write": "auth != null && root.child('k').child($k).child('owner').val() === auth.uid",
-          "$uid": { ".validate": "newData.isBoolean()" }
+          "$uid": {
+            ".validate": "newData.isBoolean()"
+          }
         },
         "settings": {
           ".read": "auth != null",
@@ -22,12 +24,24 @@
           ".read": "auth != null",
           "$uid": {
             ".write": "auth != null && root.child('k').child($k).child('owner').exists() && (auth.uid === $uid || root.child('k').child($k).child('owner').val() === auth.uid || root.child('k').child($k).child('officers').child(auth.uid).val() === true)",
-            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
-            "tag": { ".validate": "newData.isString() && newData.val().length <= 5" },
-            "discord": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{0,20}$/)" },
-            "proxy": { ".validate": "newData.isBoolean()" },
-            "t": { ".validate": "newData.isNumber()" },
-            "$other": { ".validate": false }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+            },
+            "tag": {
+              ".validate": "newData.isString() && newData.val().length <= 5"
+            },
+            "discord": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{0,20}$/)"
+            },
+            "proxy": {
+              ".validate": "newData.isBoolean()"
+            },
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "signups": {
@@ -36,10 +50,29 @@
             ".validate": "$day.matches(/^[1-5]$/)",
             "$uid": {
               ".write": "auth != null && root.child('k').child($k).child('owner').exists() && (auth.uid === $uid || root.child('k').child($k).child('owner').val() === auth.uid || root.child('k').child($k).child('officers').child(auth.uid).val() === true)",
-              "t": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
-              "plan": { "$item": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" } },
-              "want": { "$pos": { "slots": { "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 96" } }, "$other": { ".validate": false } } },
-              "$other": { ".validate": false }
+              "t": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+              },
+              "plan": {
+                "$item": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+                }
+              },
+              "want": {
+                "$pos": {
+                  "slots": {
+                    "$i": {
+                      ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 96"
+                    }
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           }
         },
@@ -60,13 +93,33 @@
           "pool": {
             "$uid": {
               ".write": "auth != null && (auth.uid === $uid || root.child('k').child($k).child('owner').val() === auth.uid || root.child('k').child($k).child('officers').child(auth.uid).val() === true)",
-              "role": { ".validate": "newData.isString() && newData.val().matches(/^(lead|join|both)$/)" },
-              "cap": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
-              "march": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
-              "troop": { ".validate": "newData.isString() && newData.val().length <= 10" },
-              "hero": { ".validate": "newData.isString() && newData.val().length <= 30" },
-              "hours": { ".validate": "newData.isString() && newData.val().length <= 40" },
-              "$other": { ".validate": false }
+              "role": {
+                ".validate": "newData.isString() && newData.val().matches(/^(lead|join|both)$/)"
+              },
+              "cap": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+              },
+              "march": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+              },
+              "troop": {
+                ".validate": "newData.isString() && newData.val().length <= 10"
+              },
+              "hero": {
+                ".validate": "newData.isString() && newData.val().length <= 30"
+              },
+              "hours": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "tc": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "tier": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           },
           "teams": {
