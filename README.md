@@ -17,7 +17,7 @@ A signup page for a Kingshot kingdom's KvK prep week. Personal project: not a st
 | `index.html`, `app.js` | the page |
 | `engine.js` | points, ranking, slot assignment, team building (no page code) |
 | `store.js` | storage: Firebase when `config.js` has a config, this device only otherwise |
-| `config.js` | Firebase web config (null until the project exists) |
+| `config.js` | Firebase web config |
 | `firebase-rules.json` | database rules to paste into the Firebase console |
 | `tools/test-engine.js` | `node tools/test-engine.js` |
 
@@ -27,13 +27,15 @@ A signup page for a Kingshot kingdom's KvK prep week. Personal project: not a st
 - Realtime Database (us-central1) with the rules in `firebase-rules.json` published. If you edit that file, paste it into the console again: Realtime Database → Rules.
 - Anonymous sign-in is on. Gemini, Analytics and Hosting are off.
 - The web config is in `config.js`.
-- A test kingdom, `test-setup`, is in the database from the setup test. It can be deleted in the console (Realtime Database → Data → k → test-setup).
+
+## Live site
+
+https://itsdrdan.github.io/kvk/ (GitHub Pages, repo `ItsDrDan/kvk`, branch `main`). Share it as `https://itsdrdan.github.io/kvk/?k=<kingdom number>`. The first person to tap "Set up" for a kingdom number becomes its lead officer.
 
 ## Still to do
 
-1. Publish this folder with GitHub Pages (new repo, needs Dr. Dan's OK to push).
-2. Open `…/?k=<kingdom number>` on the live site. The first person to tap "Set up" becomes the lead officer.
-3. Add the Discord webhook link on the Officers tab and send a test post.
+1. Set up the real kingdom on the live site.
+2. Add the Discord webhook link on the Officers tab and send a test post.
 
 ## Numbers to check
 
