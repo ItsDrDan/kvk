@@ -1,0 +1,24 @@
+# KvK Signup Discord bot (Cloudflare Worker, free plan).
+name = "kvk-signup-bot"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+
+# Checks every minute for slots that start soon and posts a reminder.
+[triggers]
+crons = ["* * * * *"]
+
+# Fill in the id that `npx wrangler kv namespace create KV` prints.
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+SITE_URL = "https://itsdrdan.github.io/kvk/"
+FIREBASE_DB_URL = "https://kvk-signup-d6fda-default-rtdb.firebaseio.com"
+FIREBASE_API_KEY = "AIzaSyCzvzFWFovAOfrMLMVyKlhxzIFLYT5N1tc"
+# From the Discord developer portal (General Information). Both are public values.
+DISCORD_APP_ID = "REPLACE_WITH_APPLICATION_ID"
+DISCORD_PUBLIC_KEY = "REPLACE_WITH_PUBLIC_KEY"
+
+# The bot token is a secret and is never written in a file:
+#   npx wrangler secret put DISCORD_TOKEN

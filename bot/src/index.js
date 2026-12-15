@@ -1,0 +1,269 @@
+/* KvK Signup — Discord bot (Cloudflare Worker).
+   - Slash commands arrive as HTTP posts from Discord (no always-on process).
+   - A timer (cron) posts a reminder before each published slot.
+   - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
+   KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
+import E from '../../engine.js';
+
+const EPHEMERAL = 64;
+const MANAGE_GUILD = 0x20n;
+
+export const COMMANDS = [{
+  name: 'kvk',
+  description: 'KvK signup: castle position schedule, your slot, roster',
+  options: [
+    { type: 1, name: 'link', description: 'Get the signup link' },
+    { type: 1, name: 'myslot', description: 'Show your castle position slots',
+      options: [{ type: 3, name: 'name', description: 'Your name in the game, if the bot cannot match you', required: false }] },
+    { type: 1, name: 'schedule', description: 'Show the published schedule for a prep day',
+      options: [{ type: 4, name: 'day', description: 'Prep day 1 to 5 (default: today)', required: false, min_value: 1, max_value: 5 }] },
+    { type: 1, name: 'signups', description: 'Show who has asked for positions on a prep day, in rank order',
+      options: [{ type: 4, name: 'day', description: 'Prep day 1 to 5 (default: today)', required: false, min_value: 1, max_value: 5 }] },
+    { type: 1, name: 'missing', description: 'List members with no signup for a prep day',
+      options: [{ type: 4, name: 'day', description: 'Prep day 1 to 5 (default: today)', required: false, min_value: 1, max_value: 5 }] },
+    { type: 1, name: 'roster', description: 'Show the kingdom roster: TC level, troop tier, rally leads' },
+    { type: 1, name: 'setup', description: 'Officers: link this server to a kingdom and choose the reminder channel',
+      options: [
+        { type: 3, name: 'kingdom', description: 'Kingdom number or code used on the signup page', required: true },
+        { type: 7, name: 'channel', description: 'Channel for slot reminders', required: true, channel_types: [0, 5] },
+        { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
+      ] }
+  ]
+}];
+
+// ---------- small helpers ----------
+const pad = (x) => (x < 10 ? '0' : '') + x;
+const utc = (ms) => { const t = new Date(ms); return pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()); };
+const ts = (ms, style) => '<t:' + Math.floor(ms / 1000) + ':' + style + '>';
+const num = (x) => Math.round(E.num(x)).toLocaleString('en-US');
+const slotStart = (s, d, i) => E.num(s.kvkStart) + (d - 1) * 86400000 + i * E.num(s.slotMinutes) * 60000;
+const today = (s, now) => Math.min(5, Math.max(1, Math.floor((now - E.num(s.kvkStart)) / 86400000) + 1));
+const positionsOn = (s, d) => E.arr(s.positions).filter((p) => E.arr(p.days).map(Number).includes(Number(d)));
+const clean = (t) => String(t == null ? '' : t).replace(/[\\*_~`|>@#]/g, '').slice(0, 40);
+const mname = (members, u) => { const m = (members || {})[u]; return m && m.name ? (m.tag ? '[' + clean(m.tag) + '] ' : '') + clean(m.name) : 'Unknown member'; };
+const mention = (members, u) => { const m = (members || {})[u] || {}; return /^\d{15,20}$/.test(m.discord || '') ? '<@' + m.discord + '>' : mname(members, u); };
+const norm = (t) => String(t || '').replace(/\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function fit(lines, max) {
+  const out = []; let len = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (len + lines[i].length + 1 > (max || 1850)) { out.push('…and ' + (lines.length - i) + ' more. See the signup page for the full list.'); break; }
+    out.push(lines[i]); len += lines[i].length + 1;
+  }
+  return out.join('\n');
+}
+const reply = (content, ephemeral) => ({ type: 4, data: { content: content, flags: ephemeral ? EPHEMERAL : 0, allowed_mentions: { parse: [] } } });
+
+// ---------- Firebase (read only) ----------
+async function fbToken(env) {
+  const now = Date.now();
+  let a = await env.KV.get('fbauth', 'json');
+  if (a && a.exp > now + 120000) return a.idToken;
+  let r, j;
+  if (a && a.refresh) {
+    r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + env.FIREBASE_API_KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.refresh) });
+    j = await r.json();
+    if (r.ok && j.id_token) a = { idToken: j.id_token, refresh: j.refresh_token, exp: now + Number(j.expires_in) * 1000 };
+    else a = null;
+  }
+  if (!a || !a.idToken || a.exp <= now + 120000) {
+    r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + env.FIREBASE_API_KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) });
+    j = await r.json();
+    if (!r.ok || !j.idToken) throw new Error('Firebase sign-in failed');
+    a = { idToken: j.idToken, refresh: j.refreshToken, exp: now + Number(j.expiresIn) * 1000 };
+  }
+  await env.KV.put('fbauth', JSON.stringify(a));
+  return a.idToken;
+}
+async function fbGet(env, code, path) {
+  const tok = await fbToken(env);
+  const r = await fetch(env.FIREBASE_DB_URL + '/k/' + encodeURIComponent(code) + '/' + path + '.json?auth=' + tok);
+  if (!r.ok) throw new Error('Firebase read failed (' + r.status + ')');
+  return r.json();
+}
+async function load(env, code, paths) {
+  const vals = await Promise.all(paths.map((p) => fbGet(env, code, p)));
+  const out = {}; paths.forEach((p, i) => { out[p] = vals[i]; });
+  return out;
+}
+
+// ---------- commands ----------
+const getGuilds = async (env) => (await env.KV.get('guilds', 'json')) || {};
+
+function findMember(members, user, nick, wanted) {
+  const ids = Object.keys(members || {});
+  let hit = ids.filter((u) => members[u].discord && members[u].discord === user.id);
+  if (hit.length) return hit;
+  const names = wanted ? [norm(wanted)] : [norm(nick), norm(user.global_name), norm(user.username)];
+  for (const n of names) {
+    if (!n) continue;
+    hit = ids.filter((u) => norm(members[u].name) === n);
+    if (hit.length) return hit;
+  }
+  return [];
+}
+
+export async function handleCommand(env, it, now) {
+  now = now || Date.now();
+  const sub = (it.data.options || [])[0] || {}, opts = {};
+  (sub.options || []).forEach((o) => { opts[o.name] = o.value; });
+  const guilds = await getGuilds(env), g = guilds[it.guild_id];
+  const user = (it.member && it.member.user) || it.user || {};
+
+  if (sub.name === 'setup') {
+    let perms = 0n; try { perms = BigInt((it.member && it.member.permissions) || '0'); } catch (e) { /* none */ }
+    if (!(perms & MANAGE_GUILD)) return reply('Only people with the Manage Server permission can run setup.', true);
+    const code = String(opts.kingdom || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20);
+    if (code.length < 3) return reply('The kingdom code needs at least 3 letters or numbers.', true);
+    const owner = await fbGet(env, code, 'owner');
+    if (!owner) return reply('Nobody has set up kingdom `' + code + '` on the signup page yet. Open ' + env.SITE_URL + '?k=' + code + ' and tap Set up first.', true);
+    guilds[it.guild_id] = { k: code, channel: String(opts.channel), remind: opts.reminders !== false };
+    await env.KV.put('guilds', JSON.stringify(guilds));
+    return reply('This server now uses kingdom `' + code + '`. Slot reminders ' + (opts.reminders === false ? 'are off.' : 'will post in <#' + opts.channel + '>. Make sure I can send messages there.') +
+      '\nIf an officer has "Post a Discord reminder" ticked on the signup page, untick it, or each reminder will post twice.', true);
+  }
+  if (!g) return reply('This server is not linked to a kingdom yet. Someone with Manage Server should run `/kvk setup`.', true);
+  const link = env.SITE_URL + '?k=' + g.k;
+  if (sub.name === 'link') return reply('Sign up for castle positions and rallies here: ' + link, false);
+
+  const settings = await fbGet(env, g.k, 'settings');
+  if (!settings) return reply('I could not read the settings for kingdom `' + g.k + '`.', true);
+  const d = Number(opts.day) || today(settings, now), dd = E.dayDef(settings, d);
+
+  if (sub.name === 'myslot') {
+    const x = await load(env, g.k, ['members', 'assign']);
+    const me = findMember(x.members, user, it.member && it.member.nick, opts.name);
+    if (!me.length) return reply((opts.name ? 'I found no member named "' + clean(opts.name) + '".' : 'I could not match your Discord name to a member.') +
+      ' Try `/kvk myslot name:` with your exact in-game name, or add your Discord user ID on the signup page: ' + link, true);
+    const rows = [];
+    Object.keys(x.assign || {}).forEach((day) => Object.keys(x.assign[day] || {}).forEach((p) => {
+      const map = x.assign[day][p] || {};
+      Object.keys(map).forEach((i) => { if (me.includes(map[i])) rows.push({ at: slotStart(settings, Number(day), Number(i)), d: day, p: p }); });
+    }));
+    rows.sort((a, b) => a.at - b.at);
+    const pn = (id) => clean((E.arr(settings.positions).find((p) => p.id === id) || {}).name || 'Position');
+    if (!rows.length) return reply('**' + mname(x.members, me[0]) + '**: no slot yet. Officers publish the schedule after signups close.', true);
+    return reply(fit(['**' + mname(x.members, me[0]) + '**, your slots:'].concat(rows.map((r) =>
+      'Day ' + r.d + ' · ' + pn(r.p) + ': ' + ts(r.at, 'F') + ' (`' + utc(r.at) + ' UTC`), ' + ts(r.at, 'R')))), true);
+  }
+
+  if (sub.name === 'schedule') {
+    const x = await load(env, g.k, ['members', 'assign']);
+    const L = [], poss = positionsOn(settings, d);
+    if (!poss.length) return reply('No castle position is handed out on Day ' + d + '.', false);
+    poss.forEach((p) => {
+      const map = ((x.assign || {})[d] || {})[p.id] || {}, ks = Object.keys(map).map(Number).sort((a, b) => a - b);
+      L.push('**Day ' + d + ' (' + clean(dd.theme) + '): ' + clean(p.name) + ' +' + E.num(p.pct) + '% ' + clean(p.kind) + '**');
+      if (!ks.length) L.push('Not published yet.');
+      ks.forEach((i) => { const at = slotStart(settings, d, i); L.push('`' + utc(at) + ' UTC` ' + ts(at, 't') + '  ' + mname(x.members, map[i])); });
+    });
+    return reply(fit(L), false);
+  }
+
+  if (sub.name === 'signups') {
+    const x = await load(env, g.k, ['members', 'signups/' + d]);
+    const sus = x['signups/' + d] || {}, L = [], poss = positionsOn(settings, d);
+    let tot = 0; Object.keys(sus).forEach((u) => { tot += E.planPoints(settings, d, sus[u].plan).total; });
+    L.push('**Day ' + d + ' (' + clean(dd.theme) + ')**: ' + Object.keys(sus).length + ' signed up, ' + num(tot) + ' planned points.');
+    poss.forEach((p) => {
+      const res = E.assign(settings, d, p, sus, {});
+      L.push('**' + clean(p.name) + '**: ' + res.ranked.length + ' asked, ' + Object.keys(res.slots).length + ' would get a slot, ' + res.waitlist.length + ' on the waitlist.');
+      res.ranked.forEach((r) => L.push(r.rank + '. ' + mname(x.members, r.uid) + ': ' + num(r.score) + (r.placed ? '' : ' (waitlist)')));
+    });
+    L.push('Draft ranking. Officer choices and the published schedule are on the page: ' + link);
+    return reply(fit(L), false);
+  }
+
+  if (sub.name === 'missing') {
+    const x = await load(env, g.k, ['members', 'signups/' + d]);
+    const sus = x['signups/' + d] || {}, miss = Object.keys(x.members || {}).filter((u) => !sus[u]);
+    return reply(fit(['**No Day ' + d + ' (' + clean(dd.theme) + ') signup yet (' + miss.length + '):**',
+      miss.length ? miss.map((u) => mname(x.members, u)).join(', ') : 'Nobody. Everyone on the page is signed up.', 'Sign up: ' + link]), false);
+  }
+
+  if (sub.name === 'roster') {
+    const x = await load(env, g.k, ['members', 'rally/pool']);
+    const pool = x['rally/pool'] || {}, ids = Object.keys(pool).filter((u) => pool[u].role);
+    if (!ids.length) return reply('Nobody has filled in rally info yet. Rallies tab: ' + link, false);
+    ids.sort((a, b) => E.num(pool[b].tc) - E.num(pool[a].tc) || E.num(pool[b].tier) - E.num(pool[a].tier) || E.num(pool[b].march) - E.num(pool[a].march));
+    const role = { lead: 'Lead', join: 'Joiner', both: 'Lead or joiner' };
+    return reply(fit(['**Kingdom roster (' + ids.length + ')**'].concat(ids.map((u) => {
+      const q = pool[u];
+      return mname(x.members, u) + ': ' + [q.tc ? 'TC ' + E.num(q.tc) : '', q.tier ? 'T' + E.num(q.tier) : '', role[q.role], q.cap ? 'rally ' + num(q.cap) : '', 'march ' + num(q.march), clean(q.troop)].filter(Boolean).join(', ');
+    }))), false);
+  }
+  return reply('I do not know that command.', true);
+}
+
+// ---------- reminders ----------
+export async function runReminders(env, now) {
+  now = now || Date.now();
+  const guilds = await getGuilds(env), sent = [];
+  for (const gid of Object.keys(guilds)) {
+    const g = guilds[gid];
+    if (!g.remind || !g.channel) continue;
+    try {
+      const x = await load(env, g.k, ['settings', 'assign']);
+      const s = x.settings; if (!s || !x.assign) continue;
+      const lead = (E.num(s.remindMinutes) || 10) * 60000;
+      let members = null;
+      for (const d of Object.keys(x.assign)) for (const p of Object.keys(x.assign[d] || {})) {
+        const map = x.assign[d][p] || {};
+        for (const i of Object.keys(map)) {
+          const at = slotStart(s, Number(d), Number(i));
+          if (at <= now || at - now > lead) continue;
+          const key = 'sent:' + g.k + ':' + d + ':' + p + ':' + i + ':' + at;
+          if (await env.KV.get(key)) continue;
+          await env.KV.put(key, '1', { expirationTtl: 172800 });
+          if (!members) members = await fbGet(env, g.k, 'members');
+          const pos = E.arr(s.positions).find((q) => q.id === p) || {}, next = map[Number(i) + 1];
+          const content = '⏰ ' + mention(members, map[i]) + ' your **' + clean(pos.name || 'position') + '** slot starts ' + ts(at, 'R') + ' (`' + utc(at) + ' UTC`).' +
+            (next ? ' Next up after that: ' + mention(members, next) + '.' : '');
+          const r = await fetch('https://discord.com/api/v10/channels/' + g.channel + '/messages', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN },
+            body: JSON.stringify({ content: content, allowed_mentions: { parse: ['users'] } }) });
+          sent.push({ guild: gid, key: key, ok: r.ok, status: r.status });
+        }
+      }
+    } catch (e) { sent.push({ guild: gid, error: String(e && e.message || e) }); }
+  }
+  return sent;
+}
+
+// ---------- Discord plumbing ----------
+const hex = (h) => new Uint8Array((h.match(/.{1,2}/g) || []).map((b) => parseInt(b, 16)));
+async function verify(env, request, body) {
+  const sig = request.headers.get('X-Signature-Ed25519'), t = request.headers.get('X-Signature-Timestamp');
+  if (!sig || !t || !env.DISCORD_PUBLIC_KEY) return false;
+  try {
+    const key = await crypto.subtle.importKey('raw', hex(env.DISCORD_PUBLIC_KEY), { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, hex(sig), new TextEncoder().encode(t + body));
+  } catch (e) { return false; }
+}
+const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/') return new Response('KvK Signup bot is running.');
+    // Registers the fixed command list above. Safe to open more than once: it always sends the same list.
+    if (request.method === 'GET' && url.pathname === '/register') {
+      const r = await fetch('https://discord.com/api/v10/applications/' + env.DISCORD_APP_ID + '/commands', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS) });
+      return new Response(r.ok ? 'Commands registered. They can take a minute to show up in Discord.' : 'Discord refused the command list (' + r.status + '). Check the app id and bot token.', { status: r.ok ? 200 : 502 });
+    }
+    if (request.method !== 'POST') return new Response('Not found', { status: 404 });
+    const body = await request.text();
+    if (!(await verify(env, request, body))) return new Response('Bad request signature', { status: 401 });
+    const it = JSON.parse(body);
+    if (it.type === 1) return json({ type: 1 });
+    if (it.type === 2 && it.data && it.data.name === 'kvk') {
+      try { return json(await handleCommand(env, it)); }
+      catch (e) { return json(reply('Something went wrong reading the signup data. Try again in a minute.', true)); }
+    }
+    return json(reply('I do not know that command.', true));
+  },
+  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env)); }
+};

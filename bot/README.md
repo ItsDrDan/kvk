@@ -1,0 +1,59 @@
+# KvK Signup Discord bot
+
+Slash commands and automatic slot reminders for the signup page. It runs as a Cloudflare Worker on the free plan: Discord sends each command to it over HTTPS, and a timer checks every minute for slots that start soon. It only reads the signup data. It never writes to Firebase.
+
+## Commands
+
+| Command | What it does | Who sees the reply |
+|---|---|---|
+| `/kvk link` | the signup link | everyone |
+| `/kvk myslot` | your slots, matched by saved Discord user ID or by server nickname (`name:` if neither matches) | only you |
+| `/kvk schedule day:` | the published schedule | everyone |
+| `/kvk signups day:` | who asked for positions, in rank order | everyone |
+| `/kvk missing day:` | members on the page with no signup that day | everyone |
+| `/kvk roster` | TC level, troop tier, rally capacity and march size | everyone |
+| `/kvk setup kingdom: channel: reminders:` | link the server to a kingdom and pick the reminder channel (needs Manage Server) | only you |
+
+Command replies never ping anyone. Reminders ping members who saved a Discord user ID on the signup page.
+
+## Set it up (about 15 minutes, once)
+
+Run the commands from this `bot` folder.
+
+1. **Discord application.** At https://discord.com/developers/applications choose New Application, name it (for example "KvK Signup"). On General Information copy the **Application ID** and **Public Key** into `wrangler.toml`. On the Bot page choose Reset Token and keep the token for step 4. Do not paste the token into any file or chat.
+2. **Cloudflare login.** Make a free account at https://dash.cloudflare.com, then:
+   ```bash
+   npx wrangler login
+   ```
+3. **Storage.** Create the bot's small key-value store and copy the id it prints into `wrangler.toml`:
+   ```bash
+   npx wrangler kv namespace create KV
+   ```
+4. **Token and deploy.** The first command asks for the bot token and stores it as a secret:
+   ```bash
+   npx wrangler secret put DISCORD_TOKEN
+   ```
+   ```bash
+   npx wrangler deploy
+   ```
+   The deploy prints the bot's address, like `https://kvk-signup-bot.<your-name>.workers.dev`.
+5. **Point Discord at it.** In the developer portal, General Information, paste that address into **Interactions Endpoint URL** and save. Discord tests it on the spot.
+6. **Register the commands.** Open `https://kvk-signup-bot.<your-name>.workers.dev/register` in a browser once.
+7. **Invite the bot.** In the developer portal, OAuth2 → URL Generator: tick `bot` and `applications.commands`, then the permissions View Channels and Send Messages. Open the link it makes and pick the server. This needs Manage Server on that server.
+8. **In Discord:** `/kvk setup kingdom:mock1 channel:#your-channel`.
+
+On the signup page's Officers tab, untick "Post a Discord reminder before each slot" once the bot is running, or reminders post twice.
+
+## Test
+
+```bash
+node test/test-bot.js
+```
+
+`LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
+
+## Limits
+
+- Free Cloudflare plan: 100,000 requests a day and 1,000 stored writes a day. The bot uses about 1,440 timer runs and a few dozen writes a day.
+- Reminders can be up to a minute late.
+- If nobody uses a command for a while, the first reply can take a second or two.

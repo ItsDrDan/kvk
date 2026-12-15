@@ -1,0 +1,12 @@
+{
+  "name": "kvk-signup-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/test-bot.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

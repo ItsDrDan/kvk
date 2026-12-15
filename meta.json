@@ -16,6 +16,11 @@
       "what": "Small storage layer with the same calls for Firebase Realtime Database and localStorage",
       "where": "store.js",
       "use": "KvkStore(code) → init(), watch(path, cb), set(path, value)"
+    },
+    {
+      "what": "Discord slash-command bot as a Cloudflare Worker: Ed25519 request check, anonymous read of a Firebase Realtime Database through REST with the sign-in cached in KV, timed reminders sent once",
+      "where": "bot/src/index.js",
+      "use": "copy bot/ and change COMMANDS and handleCommand; tests in bot/test/test-bot.js"
     }
   ]
 }

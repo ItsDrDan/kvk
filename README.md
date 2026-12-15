@@ -20,6 +20,7 @@ A signup page for a Kingshot kingdom's KvK prep week. Personal project: not a st
 | `config.js` | Firebase web config |
 | `firebase-rules.json` | database rules to paste into the Firebase console |
 | `tools/test-engine.js` | `node tools/test-engine.js` |
+| `bot/` | Discord bot (slash commands, automatic slot reminders). See `bot/README.md` |
 
 ## Firebase (set up 2026-12-14)
 
