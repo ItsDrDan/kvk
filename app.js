@@ -140,7 +140,9 @@
     return ui.draft[key];
   }
   function getProf() {
-    if (!ui.prof || ui.prof.u !== uid()) { var m = member(uid()); ui.prof = { u: uid(), name: m.name || '', tag: m.tag || '', discord: m.discord || '' }; }
+    // An untouched form follows the saved data, which can arrive after the first draw; a form the person has typed in is left alone.
+    var m = member(uid()), base = JSON.stringify({ u: uid(), name: m.name || '', tag: m.tag || '', discord: m.discord || '' });
+    if (!ui.prof || ui.prof.u !== uid() || (base !== ui.profBase && JSON.stringify(ui.prof) === ui.profBase)) { ui.prof = JSON.parse(base); ui.profBase = base; }
     return ui.prof;
   }
   function mySlots(u) {
@@ -279,7 +281,8 @@
 
   // ---------- Rallies ----------
   function getRally() {
-    if (!ui.rally || ui.rally.u !== uid()) { var r = S.pool[uid()] || {}; ui.rally = { u: uid(), role: r.role || '', cap: r.cap || '', march: r.march || '', troop: r.troop || '', hero: r.hero || '', hours: r.hours || '', tc: r.tc || '', tier: r.tier || '' }; }
+    var r = S.pool[uid()] || {}, rb = JSON.stringify({ u: uid(), role: r.role || '', cap: r.cap || '', march: r.march || '', troop: r.troop || '', hero: r.hero || '', hours: r.hours || '', tc: r.tc || '', tier: r.tier || '' });
+    if (!ui.rally || ui.rally.u !== uid() || (rb !== ui.rallyBase && JSON.stringify(ui.rally) === ui.rallyBase)) { ui.rally = JSON.parse(rb); ui.rallyBase = rb; }
     return ui.rally;
   }
   function inTeam(u) { return Object.keys(S.teams).some(function (t) { return S.teams[t].lead === u || (S.teams[t].joiners || {})[u]; }); }
@@ -403,7 +406,7 @@
   }
 
   // ---------- Officers ----------
-  function getCfg() { if (!ui.cfg) ui.cfg = clone(st()); return ui.cfg; }
+  function getCfg() { var b = JSON.stringify(st()); if (!ui.cfg || (b !== ui.cfgBase && JSON.stringify(ui.cfg) === ui.cfgBase)) { ui.cfg = JSON.parse(b); ui.cfgBase = b; } return ui.cfg; }
   function vAdmin() {
     if (!isOfficer()) return '<div class="card">Officers only.</div>';
     var c = getCfg(), html = '';

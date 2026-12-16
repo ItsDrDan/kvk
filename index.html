@@ -28,6 +28,7 @@ button:disabled{opacity:.5;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
 label{display:block;font-size:.9rem;color:var(--mute);margin:8px 0 3px}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%}.row>div{min-width:0}
 input,select,textarea{font:inherit;color:var(--ink);background:#0c1017;border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;min-height:44px}
 textarea{min-height:200px;font-family:ui-monospace,Menlo,monospace;font-size:.9rem}
 .row{display:flex;gap:10px;flex-wrap:wrap}
@@ -53,7 +54,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000;color:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 16px;z-index:20;max-width:90vw;display:none}
 .task{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;margin:6px 0}
 .task .lab{font-size:.93rem}.task .lab small{color:var(--mute);display:block}
-.task.dhm{grid-template-columns:1fr}.dhmrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.dhmrow label{margin:0;font-size:.8rem;color:var(--mute)}.dhmrow input{width:100%;margin-top:2px}
+.task.dhm{grid-template-columns:1fr}.dhmrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.dhmrow label{margin:0;font-size:.8rem;color:var(--mute)}.dhmrow input{width:100%;margin-top:2px;font-size:16px}
 details{margin:8px 0}summary{cursor:pointer;color:var(--blue);padding:6px 0}
 a{color:var(--blue)}
 @media (max-width:420px){.task{grid-template-columns:1fr 92px}th,td{padding:6px 4px}}
@@ -67,9 +68,9 @@ a{color:var(--blue)}
 <nav class="tabs" id="tabs" hidden></nav>
 <main id="main"><div class="card">Loading…</div></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="config.js?v=0.3"></script>
-<script src="engine.js?v=0.3"></script>
-<script src="store.js?v=0.3"></script>
-<script src="app.js?v=0.3"></script>
+<script src="config.js?v=0.3.1"></script>
+<script src="engine.js?v=0.3.1"></script>
+<script src="store.js?v=0.3.1"></script>
+<script src="app.js?v=0.3.1"></script>
 </body>
 </html>
