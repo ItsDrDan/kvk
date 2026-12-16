@@ -24,6 +24,12 @@
   function slotEnd(d, i) { return slotStart(d, i) + E.num(st().slotMinutes) * 60000; }
   function pad(x) { return (x < 10 ? '0' : '') + x; }
   function utc(ms) { var t = new Date(ms); return pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()); }
+  // Speedups are stored in hours. The form shows days, hours and minutes; what the person typed is kept as typed until the page reloads.
+  function dhmParts(dr, id) {
+    dr.dhm = dr.dhm || {};
+    if (!dr.dhm[id]) { var mins = Math.round(E.num(dr.plan[id]) * 60); dr.dhm[id] = { d: Math.floor(mins / 1440) || '', h: Math.floor(mins % 1440 / 60) || '', m: mins % 60 || '' }; }
+    return dr.dhm[id];
+  }
   function local(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function localDay(ms) { return new Date(ms).toLocaleDateString([], { weekday: 'short' }); }
   function tzUtc() { return localStorage.getItem('kvk-tz') === 'utc'; }
@@ -126,7 +132,7 @@
   // ---------- Sign up ----------
   function getDraft(d) {
     var key = uid() + ':' + d;
-    if (!ui.draft[key]) {
+    if (!ui.draft[key] || !ui.draft[key].dirty) { // until the person changes something, always show what is saved (saved data can arrive after the first draw)
       var su = (S.signups[d] || {})[uid()] || {}, want = {};
       Object.keys(su.want || {}).forEach(function (p) { want[p] = E.arr(su.want[p].slots).map(Number); });
       ui.draft[key] = { plan: clone(su.plan) || {}, want: want, dirty: false };
@@ -176,6 +182,14 @@
       if (t.troops) {
         html += '<div class="task"><div class="lab"><label for="tier" style="margin:0">Troop tier you will train</label></div><select id="tier" data-plan="troopTier">' +
           '<option value="">Pick</option>' + Object.keys(st().troopPts || E.TROOP_PTS).map(function (k) { return '<option value="' + k + '"' + (String(dr.plan.troopTier) === k ? ' selected' : '') + '>T' + k + '</option>'; }).join('') + '</select></div>';
+      }
+      if (t.unit === 'hours') {
+        var p3 = dhmParts(dr, t.id);
+        html += '<div class="task dhm"><div class="lab"><span style="color:var(--ink)">' + h(t.label) + '</span><small>' + n(t.pts) + ' points an hour. Fill in any of the boxes.</small></div><div class="dhmrow">' +
+          [['d', 'Days'], ['h', 'Hours'], ['m', 'Minutes']].map(function (q) {
+            return '<label>' + q[1] + '<input data-dhm="' + h(t.id) + '" data-part="' + q[0] + '" type="number" min="0" step="any" inputmode="decimal" value="' + (p3[q[0]] ? h(p3[q[0]]) : '') + '"></label>';
+          }).join('') + '</div></div>';
+        return;
       }
       html += '<div class="task"><div class="lab"><label for="t_' + h(t.id) + '" style="margin:0;color:var(--ink)">' + h(t.label) + (t.unit ? ' (' + h(t.unit) + ')' : '') + '</label>' +
         '<small>' + (t.troops ? 'points depend on tier' : n(t.pts) + ' points each') + '</small></div>' +
@@ -485,6 +499,7 @@
 
   main.addEventListener('input', function (e) {
     var t = e.target, ds = t.dataset;
+    if (ds.dhm) { var d3 = getDraft(ui.day), p3 = dhmParts(d3, ds.dhm); p3[ds.part] = t.value; d3.plan[ds.dhm] = Math.round((E.num(p3.d) * 24 + E.num(p3.h) + E.num(p3.m) / 60) * 10000) / 10000; d3.dirty = true; liveTotals(); }
     if (ds.plan) { var dr = getDraft(ui.day); dr.plan[ds.plan] = ds.plan === 'troopTier' ? Number(t.value) || null : E.num(t.value); dr.dirty = true; liveTotals(); }
     else if (ds.prof) getProf()[ds.prof] = t.value;
     else if (ds.rally) getRally()[ds.rally] = t.value;
