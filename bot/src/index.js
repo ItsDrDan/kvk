@@ -51,7 +51,9 @@ function fit(lines, max) {
   }
   return out.join('\n');
 }
-const reply = (content, ephemeral) => ({ type: 4, data: { content: content, flags: ephemeral ? EPHEMERAL : 0, allowed_mentions: { parse: [] } } });
+// A message holds 2,000 characters; a long list (a full day of slots) goes in an embed, which holds 4,096.
+const reply = (content, ephemeral) => ({ type: 4, data: Object.assign(content.length > 1900 ? { embeds: [{ description: content.slice(0, 4096) }] } : { content: content }, { flags: ephemeral ? EPHEMERAL : 0, allowed_mentions: { parse: [] } }) });
+const LONG = 3900;
 
 // ---------- Firebase (read only) ----------
 async function fbToken(env) {
@@ -159,7 +161,7 @@ export async function handleCommand(env, it, now) {
       if (!ks.length) L.push('Not published yet.');
       ks.forEach((i) => { const at = slotStart(settings, d, i); L.push('`' + utc(at) + ' UTC` ' + ts(at, 't') + '  ' + mname(x.members, map[i])); });
     });
-    return reply(fit(L), false);
+    return reply(fit(L, LONG), false);
   }
 
   if (sub.name === 'signups') {
@@ -172,8 +174,8 @@ export async function handleCommand(env, it, now) {
       L.push('**' + clean(p.name) + '**: ' + res.ranked.length + ' asked, ' + Object.keys(res.slots).length + ' would get a slot, ' + res.waitlist.length + ' on the waitlist.');
       res.ranked.forEach((r) => L.push(r.rank + '. ' + mname(x.members, r.uid) + ': ' + num(r.score) + (r.placed ? '' : ' (waitlist)')));
     });
-    L.push('Draft ranking. Officer choices and the published schedule are on the page: ' + link);
-    return reply(fit(L), false);
+    const foot = 'Draft ranking. Officer choices and the published schedule are on the page: ' + link;
+    return reply(fit(L, LONG - foot.length) + '\n' + foot, false);
   }
 
   if (sub.name === 'missing') {
@@ -192,7 +194,7 @@ export async function handleCommand(env, it, now) {
     return reply(fit(['**Kingdom roster (' + ids.length + ')**'].concat(ids.map((u) => {
       const q = pool[u];
       return mname(x.members, u) + ': ' + [q.tc ? 'TC ' + E.num(q.tc) : '', q.tier ? 'T' + E.num(q.tier) : '', role[q.role], q.cap ? 'rally ' + num(q.cap) : '', 'march ' + num(q.march), clean(q.troop)].filter(Boolean).join(', ');
-    }))), false);
+    })), LONG), false);
   }
   return reply('I do not know that command.', true);
 }
@@ -213,7 +215,11 @@ export async function runReminders(env, now) {
         const map = x.assign[d][p] || {};
         for (const i of Object.keys(map)) {
           const at = slotStart(s, Number(d), Number(i));
-          if (at <= now || at - now > lead) continue;
+          const left = at - now;
+          if (left <= 0 || left > lead) continue;
+          // The timer runs once a minute, so the first minute of the window is the normal send. The "already sent" note can take
+          // up to a minute to be readable everywhere, so the next run is skipped; later runs only catch up slots published late.
+          if (left <= lead - 60000 && left > lead - 120000) continue;
           const key = 'sent:' + g.k + ':' + d + ':' + p + ':' + i + ':' + at;
           if (await env.KV.get(key)) continue;
           await env.KV.put(key, '1', { expirationTtl: 172800 });
@@ -265,5 +271,5 @@ export default {
     }
     return json(reply('I do not know that command.', true));
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env)); }
+  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env, event && event.scheduledTime)); }
 };

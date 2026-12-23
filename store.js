@@ -68,6 +68,16 @@
         base.child(path).on('value', function (snap) { cb(snap.val()); }, function () { cb(null); });
       },
       set: function (path, val) { return base.child(path).set(val === undefined ? null : val); },
+      // The free database plan allows 100 pages connected at once. A page left in the background lets go of its place
+      // and takes it back (with fresh data) when the person returns. keep() says when a hidden page must stay connected.
+      rest: function (keep) {
+        var timer = null;
+        document.addEventListener('visibilitychange', function () {
+          clearTimeout(timer);
+          if (document.hidden) timer = setTimeout(function () { if (document.hidden && !(keep && keep())) db.goOffline(); }, 90000);
+          else db.goOnline();
+        });
+      },
       dump: null
     };
   }

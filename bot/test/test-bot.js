@@ -83,6 +83,21 @@ sent = await runReminders(env, Date.UTC(2026, 11, 19, 1, 53));
 ok(sent.length === 0 && posts.length === 1, 'the same reminder is not sent twice');
 sent = await runReminders(env, Date.UTC(2026, 11, 19, 2, 22));
 ok(sent.length === 1 && posts[1].body.content.startsWith('⏰ <@123456789012345678>'), 'the next slot gets its own reminder');
+// the "already sent" note can be slow to show up: the run one minute after the first send must not post even if the note is missing
+env.KV.m.forEach((v, k) => { if (k.startsWith('sent:')) env.KV.m.delete(k); }); posts.length = 0;
+sent = await runReminders(env, Date.UTC(2026, 11, 19, 1, 50));
+ok(sent.length === 1 && posts.length === 1, 'the reminder goes out on the first minute of the window (10 minutes before)');
+env.KV.m.forEach((v, k) => { if (k.startsWith('sent:')) env.KV.m.delete(k); });
+sent = await runReminders(env, Date.UTC(2026, 11, 19, 1, 51));
+ok(sent.length === 0 && posts.length === 1, 'no second post a minute later, even when the sent note has not arrived yet');
+
+// a full day: 48 slots must come back whole, not cut off
+const fullDay = {}; for (let i = 0; i < 48; i++) fullDay[i] = i % 2 ? 'a' : 'b';
+const keepAssign = DB.assign; DB.assign = { 1: { con: fullDay } };
+r = await handleCommand(env, it('schedule', [{ name: 'day', value: 1 }]), NOW);
+const fullText = r.data.content || r.data.embeds[0].description;
+ok(!r.data.content && r.data.embeds[0].description.length <= 4096 && fullText.includes('`23:30 UTC`') && !fullText.includes('more. See'), 'a full 48-slot day is shown whole (' + fullText.length + ' characters, in an embed)');
+DB.assign = keepAssign;
 const g2 = JSON.parse(env.KV.m.get('guilds')); g2.G1.remind = false; env.KV.m.set('guilds', JSON.stringify(g2)); env.KV.m.forEach((v, k) => { if (k.startsWith('sent:')) env.KV.m.delete(k); });
 sent = await runReminders(env, Date.UTC(2026, 11, 19, 1, 52));
 ok(sent.length === 0, 'no reminders when they are turned off');

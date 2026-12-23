@@ -18,6 +18,7 @@
   function isOfficer() { return isOwner() || S.officers[me] === true; }
   function toast(t) { var el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, 3200); }
   function member(u) { return S.members[u] || {}; }
+  function sameName(a, b) { function k(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); } return !!k(a) && k(a) === k(b); }
   function mname(u) { var m = member(u); return m.name ? (m.tag ? '[' + m.tag + '] ' : '') + m.name : 'Unknown member'; }
   function positionsOn(d) { return E.arr(st().positions).filter(function (p) { return E.arr(p.days).map(Number).indexOf(Number(d)) >= 0; }); }
   function slotStart(d, i) { return E.num(st().kvkStart) + (d - 1) * 86400000 + i * E.num(st().slotMinutes) * 60000; }
@@ -74,6 +75,8 @@
       store.watch('rally/pool', function (v) { S.pool = v || {}; afterData(); });
       store.watch('rally/teams', function (v) { S.teams = v || {}; afterData(); });
       setInterval(tick, 20000);
+      if (store.rest) store.rest(function () { return isOfficer() && !!S.admin.webhook && localStorage.getItem('kvk-auto-' + code) === '1'; });
+      setTimeout(function () { if (S.owner === undefined) main.innerHTML = '<div class="card"><h2>Still connecting…</h2><p>The signup list is taking a long time to answer. It may be busy. Leave this page open, or reload it in a minute.</p></div>'; }, 12000);
     }).catch(function (e) {
       main.innerHTML = '<div class="card"><h2>Could not connect</h2><p>' + h(e && e.message || e) + '</p><p class="sub">Check your connection, then reload the page.</p></div>';
     });
@@ -375,6 +378,7 @@
     }
     m.text = L.join('\n').trim();
   }
+  function mcount(t) { return t.length + ' characters' + (ui.msg.fmt === 'discord' && t.length > 2000 ? '. <span class="bad">Discord takes 2,000 in one message.</span> Post to Discord splits it for you; if you copy, paste it in two parts.' : ''); }
   function vMsg() {
     var m = ui.msg, off = isOfficer(), hook = S.admin.webhook;
     function opt(v, l, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + l + '</option>'; }
@@ -383,7 +387,7 @@
       '<div><label for="md">Day</label><select id="md" data-msg="day">' + [1, 2, 3, 4, 5].map(function (d) { return opt(d, 'Day ' + d + ': ' + h(E.dayDef(st(), d).theme), m.day); }).join('') + '</select></div>' +
       '<div><label for="mf">Written for</label><select id="mf" data-msg="fmt">' + opt('discord', 'Discord (local times, @mentions)', m.fmt) + opt('game', 'Game chat or mail (UTC, plain text)', m.fmt) + '</select></div></div>' +
       '<label for="mx">Message text (you can edit it)</label><textarea id="mx" data-msg="text">' + h(m.text) + '</textarea>' +
-      '<p class="sub" id="mcount">' + m.text.length + ' characters</p>' +
+      '<p class="sub" id="mcount">' + mcount(m.text) + '</p>' +
       '<div class="btns"><button data-act="msgCopy" class="primary">Copy</button>' +
       (off ? '<button data-act="msgPost"' + (hook ? '' : ' disabled') + '>Post to Discord</button>' : '') + '</div>' +
       (off && !hook ? '<p class="sub">To post straight to Discord, add your channel\'s webhook link on the Officers tab.</p>' : '') +
@@ -452,7 +456,7 @@
     var ms = Object.keys(S.members).sort(function (a, b) { return mname(a).localeCompare(mname(b)); });
     html += '<div class="card"><h2>Members (' + ms.length + ')</h2><div class="scroll"><table><tr><th>Member</th><th>Days signed up</th><th></th></tr>' + ms.map(function (u) {
       var days = [1, 2, 3, 4, 5].filter(function (d) { return (S.signups[d] || {})[u]; }), offc = S.officers[u] === true, own = S.owner === u;
-      return '<tr><td>' + h(mname(u)) + (own ? '<span class="tag gold">lead officer</span>' : offc ? '<span class="tag gold">officer</span>' : '') + (member(u).proxy ? '<span class="tag">added by hand</span>' : '') + '</td><td>' + (days.join(', ') || '<span class="mute">none</span>') + '</td><td><div class="btns" style="margin:0">' +
+      return '<tr><td>' + h(mname(u)) + (own ? '<span class="tag gold">lead officer</span>' : offc ? '<span class="tag gold">officer</span>' : '') + (member(u).proxy ? '<span class="tag">added by hand</span>' : '') + (ms.some(function (o) { return o !== u && sameName(member(o).name, member(u).name); }) ? '<span class="tag" style="color:var(--bad)">name is on the list twice</span>' : '') + '</td><td>' + (days.join(', ') || '<span class="mute">none</span>') + '</td><td><div class="btns" style="margin:0">' +
         (u !== me ? '<button class="small" data-act="actAs" data-u="' + h(u) + '">Fill in for them</button>' : '') +
         (isOwner() && !own && !member(u).proxy ? '<button class="small" data-act="officer" data-u="' + h(u) + '">' + (offc ? 'Remove officer' : 'Make officer') + '</button>' : '') +
         (u !== me && !own ? '<button class="small danger" data-act="delMember" data-u="' + h(u) + '">Remove</button>' : '') + '</div></td></tr>';
@@ -506,7 +510,7 @@
     if (ds.plan) { var dr = getDraft(ui.day); dr.plan[ds.plan] = ds.plan === 'troopTier' ? Number(t.value) || null : E.num(t.value); dr.dirty = true; liveTotals(); }
     else if (ds.prof) getProf()[ds.prof] = t.value;
     else if (ds.rally) getRally()[ds.rally] = t.value;
-    else if (ds.msg === 'text') { ui.msg.text = t.value; var mc = $('mcount'); if (mc) mc.textContent = t.value.length + ' characters'; }
+    else if (ds.msg === 'text') { ui.msg.text = t.value; var mc = $('mcount'); if (mc) mc.innerHTML = mcount(t.value); }
     else if (ds.cfg) { var c = getCfg(); c[ds.cfg] = ds.cfg === 'name' || ds.cfg === 'rankMode' ? t.value : (ds.cfg === 'kvkStart' ? (Date.parse(t.value + 'T00:00:00Z') || c.kvkStart) : Number(t.value)); }
     else if (ds.pf) { var p = getCfg().positions[ds.posI]; p[ds.pf] = ds.pf === 'pct' ? E.num(t.value) : ds.pf === 'days' ? t.value.split(/[^0-9]+/).map(Number).filter(function (x) { return x >= 1 && x <= 5; }) : t.value; }
     else if (ds.df) getCfg().days[ds.dayI][ds.df] = t.value;
@@ -535,6 +539,8 @@
       var pr = getProf(), nm = pr.name.trim();
       if (!nm) return toast('Type the name you use in the game.');
       if (pr.discord && !/^\d{15,20}$/.test(pr.discord.trim())) return toast('A Discord user ID is 15 to 20 digits. Leave it empty if unsure.');
+      var same = Object.keys(S.members).filter(function (o) { return o !== u && sameName(S.members[o].name, nm); });
+      if (same.length && !member(u).name && !confirm('"' + nm + '" is already on the list. If that is you on another phone or browser, your signups stay with that one: tap Cancel and use it, or ask an officer to remove the old entry. Save as a second entry anyway?')) return;
       var m = clone(member(u)); m.name = nm.slice(0, 24); m.tag = pr.tag.trim().slice(0, 5); m.discord = pr.discord.trim(); m.t = m.t || Date.now();
       save('members/' + u, m).then(function () { toast('Details saved.'); render(true); });
     } else if (a === 'notif') { Notification.requestPermission().then(function () { render(true); }); }
@@ -595,7 +601,10 @@
     } else if (a === 'copyLink') { navigator.clipboard.writeText(shareLink()).then(function () { toast('Link copied.'); }, function () { toast('Copy it from the box.'); }); }
     else if (a === 'addPos') { getCfg().positions = E.arr(getCfg().positions); getCfg().positions.push({ id: 'p' + Date.now().toString(36), name: 'New position', kind: 'construction', pct: 10, days: [1] }); render(true); }
     else if (a === 'delPos') { getCfg().positions = E.arr(getCfg().positions); getCfg().positions.splice(Number(b.dataset.i), 1); render(true); }
-    else if (a === 'saveCfg') { save('settings', getCfg()).then(function () { ui.cfg = null; ui.draft = {}; toast('Settings saved.'); render(true); }); }
+    else if (a === 'saveCfg') {
+      if (Number(getCfg().slotMinutes) !== Number(st().slotMinutes) && (Object.keys(S.signups).length || Object.keys(S.assign).length) && !confirm('Changing the slot length moves every time that members already picked, and every published slot. Only do this before signups start. Change it anyway?')) return;
+      save('settings', getCfg()).then(function () { ui.cfg = null; ui.draft = {}; toast('Settings saved.'); render(true); });
+    }
     else if (a === 'resetCfg') { ui.cfg = null; render(true); }
     else if (a === 'saveHook') {
       var v = $('wh').value.trim();
