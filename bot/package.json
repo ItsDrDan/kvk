@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/test-bot.js",
+    "test": "node test/test-bot.js && node test/test-translate.js",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

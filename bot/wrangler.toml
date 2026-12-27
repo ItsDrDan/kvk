@@ -12,6 +12,11 @@ crons = ["* * * * *"]
 binding = "KV"
 id = "0266506cf6844389ac7bf2ed7f77bd42"
 
+# Cloudflare Workers AI, used by Translate and /say (free daily allowance).
+[ai]
+binding = "AI"
+remote = true
+
 [vars]
 SITE_URL = "https://itsdrdan.github.io/kvk/"
 FIREBASE_DB_URL = "https://kvk-signup-d6fda-default-rtdb.firebaseio.com"

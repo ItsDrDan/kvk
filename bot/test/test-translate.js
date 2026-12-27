@@ -1,0 +1,85 @@
+// Run: node test/test-translate.js   (the model and Discord are faked; nothing is sent)
+import worker, { COMMANDS } from '../src/index.js';
+import { findLang, suggest, messageText, LANGS, GAME_WORDS } from '../src/translate.js';
+
+let fails = 0;
+const ok = (c, m) => { if (!c) { fails++; console.log('FAIL: ' + m); } else console.log('ok: ' + m); };
+const store = new Map(); let puts = 0;
+const calls = []; let answer = 'ko\nhello', asked = null;
+const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+const toHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const env = {
+  KV: { get: async (k) => store.get(k) ?? null, put: async (k, v) => { puts++; store.set(k, v); }, delete: async (k) => { store.delete(k); } },
+  AI: { run: async (m, q) => { asked = q; if (answer instanceof Error) throw answer; return { choices: [{ finish_reason: 'stop', message: { content: answer } }] }; } },
+  DISCORD_PUBLIC_KEY: toHex(await crypto.subtle.exportKey('raw', kp.publicKey))
+};
+globalThis.fetch = async (url, init) => { calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null }); return new Response('{}'); };
+
+// Sends a signed request through the whole worker, then waits for the background work.
+async function send(it) {
+  calls.length = 0; asked = null; const jobs = [];
+  const text = JSON.stringify(Object.assign({ type: 2, application_id: '42', token: 'tok', guild_id: 'G', locale: 'en-US', member: { user: { id: '7' } } }, it));
+  const sig = toHex(await crypto.subtle.sign({ name: 'Ed25519' }, kp.privateKey, new TextEncoder().encode('1' + text)));
+  const res = await worker.fetch(new Request('https://b.example/', { method: 'POST', body: text, headers: { 'X-Signature-Ed25519': sig, 'X-Signature-Timestamp': '1' } }), env, { waitUntil: (p) => jobs.push(p) });
+  const out = await res.json(); await Promise.all(jobs); return out;
+}
+const tr = (msg, extra) => send(Object.assign({ data: { type: 3, name: 'Translate', target_id: 'm', resolved: { messages: { m: typeof msg === 'string' ? { content: msg } : msg } } } }, extra));
+const cmd = (name, o, extra) => send(Object.assign({ data: { name, options: Object.keys(o).map((k) => ({ name: k, value: o[k] })) } }, extra));
+
+let r = await tr('안녕');
+ok(r.type === 5 && r.data.flags === 64, 'Translate answers at once, private to the person who asked');
+ok(calls.length === 1 && calls[0].method === 'PATCH' && calls[0].url.endsWith('/webhooks/42/tok/messages/@original') && calls[0].body.content === '-# 🌐 Korean → English\nhello', 'the translation fills in the waiting reply');
+ok(calls[0].body.allowed_mentions.parse.length === 0, 'a translation never pings anyone');
+await tr('hi', { locale: 'pt-BR' });
+ok(asked.messages[0].content.includes('into Portuguese'), 'the default is the Discord app language');
+await tr('hi', { locale: 'xx' });
+ok(asked.messages[0].content.includes('into English'), 'an unknown app language falls back to English');
+
+r = await cmd('language', { language: 'ar' });
+ok(/Arabic/.test(r.data.content) && r.data.flags === 64 && store.get('lang:7') === 'ar', '/language saves a choice, private reply');
+await cmd('language', { language: 'العربية' });
+ok(puts === 1, 'picking the same language again writes nothing');
+await tr('안녕');
+ok(asked.messages[0].content.includes('into Arabic'), 'a saved choice wins over the app language');
+await tr('안녕', { member: { user: { id: '8' } } });
+ok(asked.messages[0].content.includes('into English'), "one person's choice does not change anyone else's");
+r = await cmd('language', { language: 'klingon' });
+ok(/do not know/.test(r.data.content) && store.get('lang:7') === 'ar', 'an unknown language is refused and the old choice stays');
+r = await cmd('language', { language: 'auto' });
+ok(!store.has('lang:7') && /English/.test(r.data.content), 'Automatic clears the choice');
+
+answer = 'en\nhello'; await tr('hello');
+ok(/already in English/.test(calls[0].body.content), 'a message already in your language says so');
+answer = 'zh-CN\n谁来'; await tr('誰來', { locale: 'zh-CN' });
+ok(calls[0].body.content.includes('Traditional) → Chinese (Simplified)'), 'traditional to simplified Chinese is translated');
+
+answer = 'es\nsend to [[0]] at [[1]] see [[2]]'; await tr('envia a <@123> a las <t:99:t> ver https://x.io/?k=1');
+ok(!/<@123>|https/.test(asked.messages[1].content) && calls[0].body.content.endsWith('send to <@123> at <t:99:t> see https://x.io/?k=1'), 'mentions, times and links come through unchanged');
+answer = 'es\nlook'; await tr('mira https://x.io/a');
+ok(calls[0].body.content.endsWith('look https://x.io/a'), 'a link the model dropped is put back');
+
+answer = 'ko\nhello'; r = await tr({ content: '', attachments: [{}] });
+ok(r.type === 4 && r.data.flags === 64 && !asked, 'a picture with no text gets a clear answer and uses no allowance');
+ok(messageText({ content: '', message_snapshots: [{ message: { content: 'fwd' } }] }) === 'fwd' && messageText({ embeds: [{ type: 'rich', title: 'A', description: 'B' }] }) === 'A\nB', 'forwarded messages and bot posts are read');
+answer = 'ko\n' + 'x'.repeat(3000); await tr('길다');
+ok(calls[0].body.content === '' && calls[0].body.embeds[0].description.length > 3000, 'a long translation goes in an embed');
+answer = 'no form at all'; await tr('안녕');
+ok(/could not translate/.test(calls[0].body.content), 'a badly formed answer is not shown as a translation');
+answer = new Error('4006: you have used up your daily free allocation of 10,000 neurons'); await tr('안녕');
+ok(/used up/.test(calls[0].body.content) && /<t:\d+:R>/.test(calls[0].body.content), 'the daily limit is explained with the reset time');
+
+r = await cmd('say', { language: 'ko', text: 'secret plan' });
+ok(calls[0].method === 'DELETE' && calls[1].body.flags === 64 && calls[1].body.content.includes('secret plan'), 'when /say fails, the public reply is removed and only the sender is told');
+answer = 'en\n안녕 @everyone'; r = await cmd('say', { language: 'Korean', text: 'hi @everyone' });
+ok(r.type === 5 && !r.data.flags && calls[0].body.content === 'hi @everyone\n-# 🌐 Korean\n안녕 @everyone' && calls[0].body.allowed_mentions.parse.length === 0, '/say posts both versions publicly and cannot ping everyone');
+
+r = await send({ type: 4, data: { name: 'say', options: [{ name: 'language', value: 'port', focused: true }] } });
+ok(r.type === 8 && r.data.choices.length === 1 && r.data.choices[0].value === 'pt-BR', 'typing "port" suggests Portuguese');
+r = await send({ type: 4, data: { name: 'language', options: [{ name: 'language', value: '', focused: true }] } });
+ok(r.data.choices.length === 25 && r.data.choices[0].value === 'auto', 'the /language list starts with Automatic and stays within 25');
+ok(Object.keys(LANGS).every((c) => findLang(c) === c && findLang(LANGS[c][0]) === c && findLang(LANGS[c][1]) === c), 'every language is found by code, English name and own name');
+ok(['es-ES', 'en-GB', 'pt', 'zh', 'nb'].every(findLang) && suggest('espanol')[0].value === 'es-419', 'other codes and missing accents still work');
+ok(COMMANDS.map((c) => c.name).join() === 'kvk,Translate,language,say' && !COMMANDS[1].description, 'register sends all four commands in the form Discord expects');
+ok(Object.keys(GAME_WORDS).every((c) => LANGS[c] && GAME_WORDS[c].length === 9 && GAME_WORDS[c].every(Boolean)), 'every game-word list is complete');
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+process.exit(fails ? 1 : 0);

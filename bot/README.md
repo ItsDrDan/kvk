@@ -1,6 +1,6 @@
 # KvK Signup Discord bot
 
-Slash commands and automatic slot reminders for the signup page. It runs as a Cloudflare Worker on the free plan: Discord sends each command to it over HTTPS, and a timer checks every minute for slots that start soon. It only reads the signup data. It never writes to Firebase.
+Slash commands and automatic slot reminders for the signup page. It runs as a Cloudflare Worker on the free plan: Discord sends each command to it over HTTPS, and a timer checks every minute for slots that start soon. The translation commands use Cloudflare Workers AI and see only the message someone picks or types; translated text is not stored. The bot only reads the signup data. It never writes to Firebase.
 
 ## Commands
 
@@ -13,6 +13,10 @@ Slash commands and automatic slot reminders for the signup page. It runs as a Cl
 | `/kvk missing day:` | members on the page with no signup that day | everyone |
 | `/kvk roster` | TC level, troop tier, rally capacity and march size | everyone |
 | `/kvk setup kingdom: channel: reminders:` | link the server to a kingdom and pick the reminder channel (needs Manage Server) | only you |
+
+| Translate (press and hold or right-click a message → Apps) | that message in your language: your `/language` choice, or else your Discord app language | only you |
+| `/language language:` | pick the language Translate gives you, or Automatic | only you |
+| `/say language: text:` | posts your message with its translation | everyone |
 
 Command replies never ping anyone. Reminders ping members who saved a Discord user ID on the signup page.
 
@@ -49,11 +53,16 @@ On the signup page's Officers tab, untick "Post a Discord reminder before each s
 ```bash
 node test/test-bot.js
 ```
+```bash
+node test/test-translate.js
+```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
 
 ## Limits
 
+- Translations: Workers AI gives 10,000 free neurons a day, about 2,000 short chat messages (estimate from token counts). It resets at 00:00 UTC. After that the bot says so and gives the reset time.
 - Free Cloudflare plan: 100,000 requests a day and 1,000 stored writes a day. The bot uses about 1,440 timer runs and a few dozen writes a day.
+- Game words (rally, shield, castle and so on) for 14 languages are in `GAME_WORDS` in `src/translate.js`. They have not been checked by native speakers.
 - Reminders can be up to a minute late.
 - If nobody uses a command for a while, the first reply can take a second or two.

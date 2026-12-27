@@ -21,6 +21,11 @@
       "what": "Discord slash-command bot as a Cloudflare Worker: Ed25519 request check, anonymous read of a Firebase Realtime Database through REST with the sign-in cached in KV, timed reminders sent once",
       "where": "bot/src/index.js",
       "use": "copy bot/ and change COMMANDS and handleCommand; tests in bot/test/test-bot.js"
+    },
+    {
+      "what": "Discord translation: a Translate message command (private reply in each person's own language), /language and /say, on Cloudflare Workers AI's free daily allowance, with game words for 14 languages",
+      "where": "bot/src/translate.js",
+      "use": "add TRANSLATE_COMMANDS to the command list and call handleTranslate(env, interaction, waitUntil); needs an [ai] binding and KV; tests in bot/test/test-translate.js"
     }
   ]
 }

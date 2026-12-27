@@ -2,8 +2,10 @@
    - Slash commands arrive as HTTP posts from Discord (no always-on process).
    - A timer (cron) posts a reminder before each published slot.
    - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
+   - Translate, /language and /say live in translate.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
+import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
 const MANAGE_GUILD = 0x20n;
@@ -29,7 +31,7 @@ export const COMMANDS = [{
         { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
       ] }
   ]
-}];
+}, ...TRANSLATE_COMMANDS];
 
 // ---------- small helpers ----------
 const pad = (x) => (x < 10 ? '0' : '') + x;
@@ -251,7 +253,7 @@ async function verify(env, request, body) {
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response('KvK Signup bot is running.');
     // Registers the fixed command list above. Safe to open more than once: it always sends the same list.
@@ -268,6 +270,10 @@ export default {
     if (it.type === 2 && it.data && it.data.name === 'kvk') {
       try { return json(await handleCommand(env, it)); }
       catch (e) { return json(reply('Something went wrong reading the signup data. Try again in a minute.', true)); }
+    }
+    if ((it.type === 2 || it.type === 4) && it.data) {
+      try { const r = await handleTranslate(env, it, (p) => ctx.waitUntil(p)); if (r) return json(r); }
+      catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
     }
     return json(reply('I do not know that command.', true));
   },
