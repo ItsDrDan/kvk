@@ -79,7 +79,7 @@ r = await send({ type: 4, data: { name: 'language', options: [{ name: 'language'
 ok(r.data.choices.length === 25 && r.data.choices[0].value === 'auto', 'the /language list starts with Automatic and stays within 25');
 ok(Object.keys(LANGS).every((c) => findLang(c) === c && findLang(LANGS[c][0]) === c && findLang(LANGS[c][1]) === c), 'every language is found by code, English name and own name');
 ok(['es-ES', 'en-GB', 'pt', 'zh', 'nb'].every(findLang) && suggest('espanol')[0].value === 'es-419', 'other codes and missing accents still work');
-ok(COMMANDS.map((c) => c.name).join() === 'kvk,event,Translate,Post translation,language,say' && !COMMANDS[2].description, 'register sends all six commands in the form Discord expects');
+ok(COMMANDS.map((c) => c.name).join() === 'kvk,event,gear,Translate,Post translation,language,say' && !COMMANDS[3].description, 'register sends all seven commands in the form Discord expects');
 ok(Object.keys(GAME_WORDS).every((c) => LANGS[c] && GAME_WORDS[c].length === 9 && GAME_WORDS[c].every(Boolean)), 'every game-word list is complete');
 // Post translation
 const mine = { id: '555', content: 'Rally at 14:30 <@9>', author: { id: '7', username: 'dan' } };

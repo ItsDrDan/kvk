@@ -44,6 +44,10 @@ A separate scheduled task (the Kingshot gift code redeemer) adds a line to `code
 
 The file is public, so it holds codes and dates only, never player IDs or names. Lines more than 3 days old are never posted.
 
+## Gear calculator
+
+`/gear` takes a governor gear tier, stars and Infusion level, and says whether the next star or the next Infusion level is the better buy (Satin per +1% attack and defense). With `satin`, `threads` and `vision` filled in, it also shows how far six matching pieces get and about how many KvK points that is on prep Day 5. Only the person asking sees the answer unless they add `public: True`. Nothing is stored. Costs are typed from kingshot.net (December 2026) in `src/gear.js`; set bonuses and Material Exchange trades are left out of the choice.
+
 ## Set it up (about 15 minutes, once)
 
 Run the commands from this `bot` folder.
@@ -85,6 +89,9 @@ node test/test-codes.js
 ```
 ```bash
 node test/test-events.js
+```
+```bash
+node test/test-gear.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
