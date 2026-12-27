@@ -1,10 +1,11 @@
 // Run: node test/test-events.js   (pretend Discord; nothing is posted)
 import worker, { COMMANDS } from '../src/index.js';
-import { handleEvent, runEvents, parseStart, nextStart } from '../src/events.js';
+import { handleEvent, handleEventButton, reminderPosts, runEvents, parseStart, nextStart } from '../src/events.js';
 
 let fails = 0, posts = [], discord = 200;
 const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok: ' : 'FAIL: ') + m); };
-const kv = () => { const m = new Map(); return { m, get: async (k, t) => (m.get(k) == null ? null : t === 'json' ? JSON.parse(m.get(k)) : m.get(k)), put: async (k, v) => { m.set(k, v); } }; };
+const kv = () => { const m = new Map(); return { m, get: async (k, t) => (m.get(k) == null ? null : t === 'json' ? JSON.parse(m.get(k)) : m.get(k)), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); },
+  list: async (q) => ({ keys: [...m.keys()].filter((k) => k.startsWith(q.prefix)).sort().slice(0, q.limit).map((name) => ({ name })) }) }; };
 globalThis.fetch = async (url, init) => {
   if (!String(url).startsWith('https://discord.com/api')) throw new Error('unexpected fetch ' + url);
   if (discord === 'down') throw new Error('network');
@@ -88,11 +89,45 @@ ok(nextStart(stored()[0], NOW + 3 * D) === start + 3 * D, 'a new repeat counts f
 ok(stored()[0].repeat === 'once' && nextStart(stored()[0], NOW + 4 * D) === start + 10 * D, 'a repeating event can become one-time');
 await run('add', { name: 'B', date: 'today', time: '23:00' }); await run('add', { name: 'B', date: 'tomorrow', time: '23:00' }); r = await run('edit', { event: stored().find((x) => x.name === 'B' && x.at === start).id, date: 'tomorrow' }); ok(/already on that channel/.test(r.content) && stored().filter((x) => x.name === 'B' && x.at === start).length === 1, 'an edit cannot make a copy of another event');
 
+// ----- role ping -----
+const ALL = String(0x20000n | 0x800n | 0x400n), role = (mentionable, extra, opts) => { const x = Object.assign({ member: { permissions: String(1n << 33n | 0x20000n), user: { id: '1' } }, app_permissions: ALL }, extra || {});
+  return handleEvent(env, (() => { const i = it(opts.sub, opts.o, x); i.data.resolved = { roles: { 900: { id: '900', mentionable } } }; return i; })(), opts.now || NOW).then((q) => q.data); };
+const addPing = { sub: 'add', o: { name: 'Bear', date: 'today', time: '23:00', repeat: 'daily', ping: '900' } };
+fresh(); r = await role(false, {}, addPing); const pingReply = r.content; ok(stored()[0].ping === '900' && /<@&900>/.test(r.content) && r.allowed_mentions.parse.length === 0, 'saves the role; the private preview pings nobody');
+await runEvents(env, start - 30 * M); ok(/<@&900>/.test(posts[0].body.content) && posts[0].body.allowed_mentions.roles.join() === '900' && posts[0].body.allowed_mentions.parse.length === 0, 'the reminder pings only that role');
+r = await role(false, {}, { sub: 'edit', o: { event: stored()[0].id, 'no-ping': true } }); ok(/^Changed/.test(r.content) && !stored()[0].ping, 'no-ping takes the role off');
+r = await role(false, { app_permissions: '3072' }, { sub: 'edit', o: { event: stored()[0].id, ping: '900' } }); ok(/not allowed to ping/.test(r.content) && !stored()[0].ping, 'says so when the bot may not ping the role');
+r = await role(true, { app_permissions: '3072', member: { permissions: officer, user: { id: '1' } } }, { sub: 'edit', o: { event: stored()[0].id, ping: '900' } }); ok(stored()[0].ping === '900', 'a role anyone can mention needs no extra permission');
+r = await role(false, {}, { sub: 'edit', o: { event: stored()[0].id, ping: '900', 'no-ping': true } }); ok(/not both/.test(r.content), 'ping and no-ping together are refused');
+fresh(); r = await role(false, { member: { permissions: officer, user: { id: '1' } } }, addPing); ok(/You are not allowed/.test(r.content) && !stored().length, 'an officer cannot ping a role through the bot that they cannot ping themselves');
+r = await role(false, {}, { sub: 'add', o: Object.assign({}, addPing.o, { ping: 'G' }) }); ok(/@everyone/.test(r.content) && !stored().length, '@everyone is refused');
+await run('add', { name: 'Else', date: 'today', time: '23:00' }, { channel_id: '777' }); r = await role(false, {}, { sub: 'edit', o: { event: stored()[0].id, ping: '900' } }); ok(/<#777>/.test(r.content) && !stored()[0].ping, 'checks the permission in the channel where the reminder posts');
+
+// ----- opt in -----
+const tap = async (id, user, now) => (await handleEventButton(env, { type: 3, guild_id: 'G', channel_id: '555', member: { permissions: '0', user: { id: user } }, data: { custom_id: id } }, now || NOW));
+fresh(); await run('add', { name: 'Bear', date: 'today', time: '23:00', repeat: '2days' }); await run('add', { name: 'KvK', date: 'tomorrow', time: '10:00' }); await run('add', { name: 'Secret', date: 'tomorrow', time: '10:00' }, { channel_id: '777' });
+r = await run('signup', {}, member); ok(/Only people with/.test(r.content) && r.flags === 64, 'members cannot post the sign-up buttons');
+r = await run('signup'); const card = r.content, btn = r.components[0].components;
+ok(!r.flags && btn.length === 2 && btn[0].label === 'Bear' && !/Secret/.test(card), 'the sign-up post is public and shows only this channel\'s events');
+let t = await tap(btn[0].custom_id, '11'); const yes = t.data.content; ok(t.type === 4 && t.data.flags === 64 && /You are in/.test(yes), 'a tap opts in and answers privately');
+await tap(btn[0].custom_id, '11'); await tap(btn[0].custom_id, '12'); await tap(btn[1].custom_id, '13');
+await runEvents(env, start - 30 * M); const pinged = posts[0].body;
+ok(posts.length === 1 && pinged.allowed_mentions.users.join() === '11,12' && pinged.content.split('<@11>').length === 2, 'the reminder pings each person who opted in to that event, once');
+ok(pinged.components[0].components[0].custom_id === btn[0].custom_id && !reminderPosts(stored().find((x) => x.name === 'KvK'), NOW, []).some((p) => p.components), 'repeating reminders carry the button; one-time ones do not');
+t = await tap(t.data.components[0].components[0].custom_id, '11'); ok(t.type === 7 && !t.data.components.length, 'the stop button answers in place');
+await runEvents(env, start + 2 * D - 30 * M); ok(posts.pop().body.allowed_mentions.users.join() === '12', 'someone who stopped is not pinged the next time');
+const gone = stored().find((x) => x.name === 'Bear').id; await run('edit', { event: gone, time: '22:50' }); ok([...env.KV.m.keys()].includes('sub:G:' + gone + ':12'), 'editing an event keeps the opt-ins');
+await run('remove', { event: gone }); ok(![...env.KV.m.keys()].some((k) => k.startsWith('sub:G:' + gone)), 'removing an event clears its opt-ins'); t = await tap('ev:on:' + gone, '14'); ok(/over or was removed/.test(t.data.content) && ![...env.KV.m.keys()].some((k) => k.endsWith(':14')), 'an old button says the event is gone');
+fresh(); await run('add', { name: 'N'.repeat(60), date: 'today', time: '23:00', repeat: 'daily', note: 'n'.repeat(200) }); for (let i = 0; i < 300; i++) env.KV.m.set('sub:G:' + stored()[0].id + ':' + (10n ** 19n + BigInt(i)), '1');
+await runEvents(env, start - 30 * M); ok(posts.length === 4 && posts.every((p) => p.body.content.length <= 2000) && new Set(posts.flatMap((p) => p.body.allowed_mentions.users)).size === 240, 'a crowd is split into messages that fit, nobody twice');
+fresh(); await run('add', { name: 'A', date: 'today', time: '23:00' }); env.KV.list = async () => { throw new Error('KV'); }; await runEvents(env, start - 30 * M); ok(posts.length === 1, 'the reminder still posts if the opt-in list cannot be read');
+fresh(); for (let i = 0; i < 25; i++) await run('add', { name: 'E' + i + 'x'.repeat(55), date: 'tomorrow', time: '11:00' }); r = await run('signup'); ok(r.components.length === 5 && r.content.length <= 2000, '25 events fit in one sign-up post');
+
 fresh(); await run('add', { name: 'T', date: 'today', time: '23:00' }); const jobs = [];
 await worker.scheduled({ scheduledTime: start - 30 * M + 19000 }, env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
 ok(posts.length === 1, 'the live timer calls the reminders');
 const names = COMMANDS.map((c) => c.name); ok(names.includes('event') && names.includes('kvk') && names.includes('Translate') && new Set(names).size === names.length, 'the command list keeps every old command');
 const deep = (o) => o.every((x) => x.description.length <= 100 && deep(x.options || [])); ok(COMMANDS.filter((c) => c.description).every((c) => deep(c.options || [])), 'command text fits Discord limits');
 
-console.log('\n--- reply to the officer ---\n' + sample + '\n\n--- list ---\n' + listed + '\n\n--- edit ---\n' + edited + '\n');
+console.log('\n--- reply to the officer ---\n' + sample + '\n\n--- list ---\n' + listed + '\n\n--- edit ---\n' + edited + '\n\n--- with a role ping ---\n' + pingReply + '\n\n--- sign-up post ---\n' + card + '\n\n--- after a tap ---\n' + yes + '\n\n--- reminder ---\n' + pinged.content + '\n');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

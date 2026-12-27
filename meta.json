@@ -33,7 +33,7 @@
       "use": "set CODES_URL and call runCodes(env, guilds, now) from the timer; tests in bot/test/test-codes.js"
     },
     {
-      "what": "Discord event reminders: /event add, list, edit and remove, one-time or repeating events typed in UTC and shown in each reader's time zone, one post per event with retries",
+      "what": "Discord event reminders: /event add, list, edit and remove, one-time or repeating events typed in UTC and shown in each reader's time zone, one post per event with retries, optional role ping and opt-in buttons for personal pings",
       "where": "bot/src/events.js",
       "use": "add EVENT_COMMANDS, call handleEvent(env, interaction) and runEvents(env, now) from a one-minute timer; needs KV; tests in bot/test/test-events.js"
     }

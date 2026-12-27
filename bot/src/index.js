@@ -8,7 +8,7 @@
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
-import { EVENT_COMMANDS, handleEvent, runEvents } from './events.js';
+import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './events.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -278,6 +278,10 @@ export default {
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
       try { return json(await handleEvent(env, it)); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
+    }
+    if (it.type === 3 && it.data && /^ev:/.test(String(it.data.custom_id || ''))) {
+      try { return json((await handleEventButton(env, it)) || reply('I do not know that button.', true)); }
+      catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
     }
     if ((it.type === 2 || it.type === 3 || it.type === 4) && it.data) {
       try { const r = await handleTranslate(env, it, (p) => ctx.waitUntil(p)); if (r) return json(r); }
