@@ -2,7 +2,7 @@
    - Slash commands arrive as HTTP posts from Discord (no always-on process).
    - A timer (cron) posts a reminder before each published slot.
    - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
-   - Translate, /language and /say live in translate.js.
+   - Translate, Post translation, /language and /say live in translate.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
@@ -271,7 +271,7 @@ export default {
       try { return json(await handleCommand(env, it)); }
       catch (e) { return json(reply('Something went wrong reading the signup data. Try again in a minute.', true)); }
     }
-    if ((it.type === 2 || it.type === 4) && it.data) {
+    if ((it.type === 2 || it.type === 3 || it.type === 4) && it.data) {
       try { const r = await handleTranslate(env, it, (p) => ctx.waitUntil(p)); if (r) return json(r); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
     }

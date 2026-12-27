@@ -1,4 +1,4 @@
-/* Translation for the KvK bot: the "Translate" message command, /language and /say.
+/* Translation for the KvK bot: the "Translate" and "Post translation" message commands, /language and /say.
    Runs on Cloudflare Workers AI (env.AI), inside the free daily allowance. The bot never reads the chat: Discord sends it
    only the one message somebody picks, or the text somebody types into /say. Nothing that is translated is stored.
    KV keys: "lang:<Discord user id>" (a language somebody picked with /language). */
@@ -43,6 +43,9 @@ export const TRANSLATE_COMMANDS = [
   { type: 3, name: 'Translate', name_localizations: {
     'es-ES': 'Traducir', 'es-419': 'Traducir', 'pt-BR': 'Traduzir', fr: 'Traduire', de: 'Übersetzen', it: 'Traduci', ko: '번역', ja: '翻訳',
     'zh-CN': '翻译', 'zh-TW': '翻譯', ru: 'Перевести', uk: 'Перекласти', tr: 'Çevir', vi: 'Dịch', th: 'แปล', id: 'Terjemahkan', pl: 'Przetłumacz' } },
+  { type: 3, name: 'Post translation', name_localizations: {
+    'es-ES': 'Publicar traducción', 'es-419': 'Publicar traducción', 'pt-BR': 'Publicar tradução', fr: 'Publier la traduction', de: 'Übersetzung posten',
+    it: 'Pubblica traduzione', id: 'Kirim terjemahan', ko: '번역 올리기', ja: '翻訳を投稿', 'zh-CN': '发布翻译', 'zh-TW': '發布翻譯', ru: 'Опубликовать перевод', tr: 'Çeviriyi paylaş' } },
   { name: 'language', description: 'Pick the language Translate gives you', options: [langOption('Start typing a language')] },
   { name: 'say', description: 'Post a message in your language and another one', options: [
     langOption('Language to translate into'),
@@ -74,6 +77,7 @@ export const GAME_WORDS = {
   de: ['Rallye', 'Märsche', 'Schild', 'Burg', 'verstärken', 'alle Truppen verlieren', 'Beschleuniger', 'Infanterie', 'Reset'],
   ru: ['ралли', 'марши', 'щит', 'замок', 'подкрепление', 'потерять все войска', 'ускорения', 'пехота', 'сброс'],
   tr: ['ralli', 'yürüyüşler', 'kalkan', 'kale', 'takviye', 'tüm askerlerini kaybetmek', 'hızlandırıcılar', 'piyade', 'sıfırlama'],
+  it: ['raduno', 'marce', 'scudo', 'castello', 'rinforzare', 'perdere tutte le truppe', 'acceleratori', 'fanteria', 'reset'],
   vi: ['tập kết', 'đạo quân', 'khiên', 'lâu đài', 'tiếp viện', 'mất hết quân', 'tăng tốc', 'bộ binh', 'reset'],
   th: ['รวมพล', 'กองทัพ', 'โล่', 'ปราสาท', 'เสริมกำลัง', 'ทหารหมด', 'ตัวเร่งเวลา', 'ทหารราบ', 'รีเซ็ต'],
   id: ['rally', 'pasukan', 'perisai', 'kastel', 'bala bantuan', 'kehilangan semua pasukan', 'percepatan', 'infanteri', 'reset']
@@ -92,7 +96,7 @@ Rules:
 - Keep player names, alliance tags like [ABC], numbers, times, emoji, line breaks and markers like [[0]] exactly as they are.
 - Put every other word into ${langName(to)}, game words too: use the word ${langName(to)}-speaking strategy players use, and do not leave English words behind.
 - Keep these unchanged: KvK, TC (town center), TG (truegold), T10, T11, UTC, R4, R5.
-- Game meanings: rally = group attack led by one player; march = a group of troops sent out; reinforce or garrison = send troops to defend; shield or bubble = protection from attack; zero or zeroed = destroy all of a player's troops; teleport or tp = move the city; speedups = items that shorten timers; castle = the King's Castle.
+- Game meanings: rally = group attack led by one player; march = a group of troops sent out; reinforce or garrison = send troops to defend; shield or bubble = protection from attack; zero or zeroed = destroy all of a player's troops; teleport or tp = move the city; speedups = items that shorten timers; castle = the King's Castle; reset = the daily server reset (Turkish sıfırlama, Russian сброс), which is not the same as zeroed.
 - Shields: pop, put up, raise or bubble up = turn the shield on; drop, lower or take down = turn the shield off. Say plainly "turn on" or "turn off" in ${langName(to)}, never a verb that could mean either one.${words(to)}`;
 
 export async function translate(env, text, to, model) {
@@ -163,18 +167,61 @@ async function finishSay(env, it, text, to) {
   }
 }
 
+// ---------- Post translation: pick a message, tap a language, and the translation is posted for everyone ----------
+const QUICK = ['es-419', 'ru', 'ko', 'ar', 'tr', 'fr', 'it', 'id', 'zh-CN', 'zh-TW']; // one-tap buttons; every other language is in the lists below them
+const option = (c) => ({ label: LANGS[c][0], value: c, description: LANGS[c][1] });
+export function languageMenu() {
+  const rows = [];
+  for (let i = 0; i < QUICK.length; i += 5) rows.push({ type: 1, components: QUICK.slice(i, i + 5).map((c) => ({ type: 2, style: 2, label: LANGS[c][0], custom_id: 'post:' + c })) });
+  const rest = Object.keys(LANGS).filter((c) => !QUICK.includes(c));
+  for (let i = 0; i < rest.length; i += 25) rows.push({ type: 1, components: [{ type: 3, custom_id: 'postlist:' + i, placeholder: i ? 'Even more languages' : 'English and more languages', options: rest.slice(i, i + 25).map(option) }] });
+  return rows;
+}
+const plain = (t) => String(t || '').replace(/[\\*_~`|<>()#@]/g, '').trim().slice(0, 40);
+function chooseLanguage(it, msg, text) {
+  const a = msg.author || {}, me = userOf(it);
+  const name = plain((a.id === me.id && it.member && it.member.nick) || a.global_name || a.username) || 'Message';
+  // The private menu carries the text, so nothing has to be stored while the person decides.
+  return { type: 4, data: { content: 'Which language should I post this in? Everyone in the channel will see it.', flags: EPHEMERAL, allowed_mentions: quiet,
+    embeds: [{ author: { name }, title: 'Original message', url: 'https://discord.com/channels/' + (it.guild_id || '@me') + '/' + it.channel_id + '/' + msg.id, description: text.slice(0, MAX_IN) }],
+    components: languageMenu() } };
+}
+async function finishPost(env, it, to) {
+  const e = it.message.embeds[0]; let status;
+  try {
+    const r = await translate(env, e.description, to);
+    if (r.from === to) status = 'That message is already in ' + langName(to) + ', so I did not post it.';
+    else {
+      const out = body('-# 🌐 **' + e.author.name + '** · ' + langName(r.from) + ' → ' + langName(to) + ' · [original](<' + e.url + '>)\n' + r.text);
+      const res = await hook(it, '', 'POST', out);
+      if (!res.ok) throw new Error('Discord refused the post (' + res.status + ')');
+      status = 'Posted in ' + langName(to) + '.';
+    }
+  } catch (err) { console.log('post failed: ' + (err && err.message || err)); status = why(err) + ' Nothing was posted.'; }
+  await hook(it, '/messages/@original', 'PATCH', { content: status + ' Pick another language, or dismiss this message.', embeds: [e], components: languageMenu(), allowed_mentions: quiet });
+}
+
 /* Returns Discord's immediate answer, or null when the command is not one of ours. Discord allows 3 seconds, so the
    translation runs in later() and fills in the waiting reply. */
 export async function handleTranslate(env, it, later) {
   const name = it.data && it.data.name, opts = {};
   ((it.data && it.data.options) || []).forEach((o) => { opts[o.name] = o.value; });
+  if (it.type === 3) { // a tap on the language menu
+    const id = String((it.data && it.data.custom_id) || '');
+    const to = findLang(id.startsWith('post:') ? id.slice(5) : id.startsWith('postlist:') ? (it.data.values || [])[0] : '');
+    const e = it.message && it.message.embeds && it.message.embeds[0];
+    if (!to || !e || !e.description) return note('That menu no longer works. Please start again from the message.');
+    later(finishPost(env, it, to));
+    return { type: 7, data: { content: 'Translating to ' + langName(to) + '…', components: [] } }; // no buttons while it works, so it cannot post twice
+  }
   if (it.type === 4) {
     const f = (it.data.options || []).find((o) => o.focused);
     return { type: 8, data: { choices: suggest(f && f.value, name === 'language') } };
   }
-  if (name === 'Translate') {
-    const text = messageText(((it.data.resolved || {}).messages || {})[it.data.target_id]);
+  if (name === 'Translate' || name === 'Post translation') {
+    const msg = ((it.data.resolved || {}).messages || {})[it.data.target_id], text = messageText(msg);
     if (!text) return note('There is no text in that message to translate.');
+    if (name === 'Post translation') return chooseLanguage(it, msg, text);
     later(finishTranslate(env, it, text));
     return { type: 5, data: { flags: EPHEMERAL } };
   }
@@ -187,7 +234,7 @@ export async function handleTranslate(env, it, later) {
     const code = findLang(opts.language);
     if (!code) return note('I do not know that language. Run `/language` again and pick one from the list.');
     if (old !== code) await env.KV.put(key, code);
-    return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → Translate.');
+    return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → KvK Signup → Translate.');
   }
   if (name === 'say') {
     const to = findLang(opts.language), text = String(opts.text || '').trim();

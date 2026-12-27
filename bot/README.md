@@ -15,6 +15,7 @@ Slash commands and automatic slot reminders for the signup page. It runs as a Cl
 | `/kvk setup kingdom: channel: reminders:` | link the server to a kingdom and pick the reminder channel (needs Manage Server) | only you |
 
 | Translate (press and hold or right-click a message → Apps) | that message in your language: your `/language` choice, or else your Discord app language | only you |
+| Post translation (same menu) | pick a language, and the message is posted in it with a link to the original | everyone |
 | `/language language:` | pick the language Translate gives you, or Automatic | only you |
 | `/say language: text:` | posts your message with its translation | everyone |
 
@@ -63,6 +64,6 @@ node test/test-translate.js
 
 - Translations: Workers AI gives 10,000 free neurons a day, about 2,000 short chat messages (estimate from token counts). It resets at 00:00 UTC. After that the bot says so and gives the reset time.
 - Free Cloudflare plan: 100,000 requests a day and 1,000 stored writes a day. The bot uses about 1,440 timer runs and a few dozen writes a day.
-- Game words (rally, shield, castle and so on) for 14 languages are in `GAME_WORDS` in `src/translate.js`. They have not been checked by native speakers.
+- Game words (rally, shield, castle and so on) for 15 languages are in `GAME_WORDS` in `src/translate.js`. They have not been checked by native speakers.
 - Reminders can be up to a minute late.
 - If nobody uses a command for a while, the first reply can take a second or two.

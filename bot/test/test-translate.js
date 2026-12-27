@@ -1,11 +1,11 @@
 // Run: node test/test-translate.js   (the model and Discord are faked; nothing is sent)
 import worker, { COMMANDS } from '../src/index.js';
-import { findLang, suggest, messageText, LANGS, GAME_WORDS } from '../src/translate.js';
+import { findLang, suggest, messageText, LANGS, GAME_WORDS, languageMenu } from '../src/translate.js';
 
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log('FAIL: ' + m); } else console.log('ok: ' + m); };
 const store = new Map(); let puts = 0;
-const calls = []; let answer = 'ko\nhello', asked = null;
+let refuse = false; const calls = []; let answer = 'ko\nhello', asked = null;
 const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
 const toHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const env = {
@@ -13,7 +13,7 @@ const env = {
   AI: { run: async (m, q) => { asked = q; if (answer instanceof Error) throw answer; return { choices: [{ finish_reason: 'stop', message: { content: answer } }] }; } },
   DISCORD_PUBLIC_KEY: toHex(await crypto.subtle.exportKey('raw', kp.publicKey))
 };
-globalThis.fetch = async (url, init) => { calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null }); return new Response('{}'); };
+globalThis.fetch = async (url, init) => { calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null }); return new Response('{}', { status: refuse && init.method === 'POST' ? 403 : 200 }); };
 
 // Sends a signed request through the whole worker, then waits for the background work.
 async function send(it) {
@@ -79,7 +79,35 @@ r = await send({ type: 4, data: { name: 'language', options: [{ name: 'language'
 ok(r.data.choices.length === 25 && r.data.choices[0].value === 'auto', 'the /language list starts with Automatic and stays within 25');
 ok(Object.keys(LANGS).every((c) => findLang(c) === c && findLang(LANGS[c][0]) === c && findLang(LANGS[c][1]) === c), 'every language is found by code, English name and own name');
 ok(['es-ES', 'en-GB', 'pt', 'zh', 'nb'].every(findLang) && suggest('espanol')[0].value === 'es-419', 'other codes and missing accents still work');
-ok(COMMANDS.map((c) => c.name).join() === 'kvk,Translate,language,say' && !COMMANDS[1].description, 'register sends all four commands in the form Discord expects');
+ok(COMMANDS.map((c) => c.name).join() === 'kvk,Translate,Post translation,language,say' && !COMMANDS[1].description, 'register sends all five commands in the form Discord expects');
 ok(Object.keys(GAME_WORDS).every((c) => LANGS[c] && GAME_WORDS[c].length === 9 && GAME_WORDS[c].every(Boolean)), 'every game-word list is complete');
+// Post translation
+const mine = { id: '555', content: 'Rally at 14:30 <@9>', author: { id: '7', username: 'dan' } };
+const pick = (msg, extra) => send(Object.assign({ channel_id: 'C', member: { nick: '[XXX] Dr*Dan', user: { id: '7' } }, data: { type: 3, name: 'Post translation', target_id: '555', resolved: { messages: { 555: msg } } } }, extra));
+r = await pick(mine);
+const shown = r.data;
+ok(r.type === 4 && shown.flags === 64 && !asked && !calls.length, 'Post translation first shows a private menu and posts nothing');
+ok(shown.components.slice(0, 2).flatMap((x) => x.components).map((b) => b.label).join() === 'Spanish,Russian,Korean,Arabic,Turkish,French,Italian,Indonesian,Chinese (Simplified),Chinese (Traditional)' && shown.components.length <= 5, 'ten one-tap language buttons, within the Discord row limit');
+const ids = languageMenu().flatMap((x) => x.components.flatMap((c) => c.options ? c.options.map((o) => o.value) : [c.custom_id.slice(5)]));
+ok(new Set(ids).size === Object.keys(LANGS).length && ids.length === Object.keys(LANGS).length && languageMenu().every((x) => !x.components[0].options || x.components[0].options.length <= 25), 'every language is offered once, within the Discord list limit');
+const tap = (data) => send({ type: 3, data, message: { embeds: shown.embeds } });
+answer = 'en\nRalli 14:30 [[0]] @everyone';
+r = await tap({ custom_id: 'post:tr' });
+ok(r.type === 7 && r.data.components.length === 0, 'the buttons disappear while it works, so it cannot post twice');
+ok(asked.messages[0].content.includes('into Turkish') && calls[0].method === 'POST' && calls[0].url.endsWith('/webhooks/42/tok') && !calls[0].body.flags, 'tapping Turkish posts a Turkish translation for everyone');
+ok(calls[0].body.content === '-# 🌐 **[XXX] DrDan** · English → Turkish · [original](<https://discord.com/channels/G/C/555>)\nRalli 14:30 <@9> @everyone' && calls[0].body.allowed_mentions.parse.length === 0, 'the post names the writer, links the original and pings nobody');
+ok(calls[1].method === 'PATCH' && /Posted in Turkish/.test(calls[1].body.content) && calls[1].body.components.length === 4, 'the private menu comes back for another language');
+await tap({ custom_id: 'postlist:0', values: ['de'] });
+ok(asked.messages[0].content.includes('into German') && calls[0].method === 'POST', 'a language from the list works too');
+answer = 'tr\nmerhaba'; await tap({ custom_id: 'post:tr' });
+ok(calls.length === 1 && /already in Turkish/.test(calls[0].body.content), 'a message already in that language is not posted');
+answer = new Error('boom'); await tap({ custom_id: 'post:tr' });
+ok(calls.length === 1 && calls[0].method === 'PATCH' && /Nothing was posted/.test(calls[0].body.content), 'a failed translation stays private');
+answer = 'en\nx'; refuse = true; await tap({ custom_id: 'post:tr' }); refuse = false;
+ok(/Nothing was posted/.test(calls[1].body.content), 'when Discord refuses the post, the person is told');
+r = await tap({ custom_id: 'other' });
+ok(r.type === 4 && r.data.flags === 64 && !calls.length, 'an unknown button does nothing');
+r = await pick({ id: '555', content: '', author: { id: '7' } });
+ok(/no text/.test(r.data.content), 'a picture with no text cannot be posted');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 process.exit(fails ? 1 : 0);
