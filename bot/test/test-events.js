@@ -67,11 +67,32 @@ r = await run('remove', { event: auto.data.choices[0].value }); ok(/Removed/.tes
 for (let i = 0; i < 30; i++) await run('add', { name: 'E' + i + 'x'.repeat(55), date: 'tomorrow', time: '11:00' });
 r = await run('list'); ok(stored().length === 25 && r.content.length <= 2000, 'stops at 25 events and the list still fits in one message');
 
+fresh(); await run('add', { name: 'Bear', date: 'today', time: '23:00', repeat: 'daily', note: 'Bring bows' }); await run('add', { name: 'Castle', date: 'sat', time: '12:00' }, { channel_id: '777' });
+const id = stored()[0].id, id2 = stored()[1].id, before0 = JSON.stringify(stored()), same = () => JSON.stringify(stored()) === before0;
+r = await run('edit', { event: id, time: '20:00' }, member); ok(/Only people with/.test(r.content) && same(), 'members cannot edit events');
+ok((await handleEvent(env, it('edit', { event: 'bea' }, { type: 4 }), NOW)).data.choices[0].value === id, 'edit suggests matching events');
+r = await run('edit', { event: 'bear', time: '20:00' }); ok(/could not find/.test(r.content) && same(), 'edit needs an event from the list');
+r = await run('edit', { event: id }); const r2 = await run('edit', { event: id, time: '23:00' }); ok(/Nothing changed/.test(r.content) && /Nothing changed/.test(r2.content) && same(), 'an edit with nothing new changes nothing');
+r = await run('edit', { event: id2, time: '2pm' }); ok(/could not read/.test(r.content) && same(), 'a bad time changes nothing');
+r = await run('edit', { event: id2, date: 'today', time: '10:00' }); ok(/already passed/.test(r.content) && same(), 'a one-time event cannot move into the past');
+r = await run('edit', { event: id, time: '23:30' }); const edited = r.content; let e = stored()[0];
+ok(e.at === start + 30 * M && e.repeat === 'daily' && e.note === 'Bring bows' && e.before === 30 && e.id === id && e.channel === '555' && stored().length === 2, 'changing the time keeps everything else');
+await run('edit', { event: id2, date: 'fri' }); ok(stored()[1].at === Date.UTC(2027, 0, 1, 12) && stored()[1].channel === '777', 'changing the date keeps the time and the channel, from any channel');
+await run('edit', { event: id, note: 'None', name: 'Bear Trap', before: 10 }); e = stored()[0]; ok(e.note === '' && e.name === 'Bear Trap' && e.before === 10 && e.at === start + 30 * M, 'changes the name, the minutes and takes off the note');
+await minutes(NOW, start + 30 * M); ok(posts.length === 1 && /Bear Trap/.test(posts[0].body.content), 'an edited event posts one reminder with the new text');
+fresh(); await run('add', { name: 'A', date: 'today', time: '23:00' }); await runEvents(env, start - 30 * M); r = await run('edit', { event: stored()[0].id, note: 'hi' }, {}, start - 20 * M); await minutes(start - 20 * M, start);
+ok(posts.length === 1 && /already posted/.test(r.content), 'an edit after the reminder does not post it twice, and says so');
+r = await run('edit', { event: stored()[0].id, time: '23:50' }, {}, start - 10 * M); await minutes(start - 10 * M, start + 50 * M); ok(posts.length === 2, 'a new start time gets its own reminder');
+fresh(); await run('add', { name: 'A', date: 'today', time: '23:00', repeat: 'daily' }); await run('edit', { event: stored()[0].id, repeat: 'weekly' }, {}, NOW + 3 * D);
+ok(nextStart(stored()[0], NOW + 3 * D) === start + 3 * D, 'a new repeat counts from the next start'); await run('edit', { event: stored()[0].id, repeat: 'once' }, {}, NOW + 4 * D);
+ok(stored()[0].repeat === 'once' && nextStart(stored()[0], NOW + 4 * D) === start + 10 * D, 'a repeating event can become one-time');
+await run('add', { name: 'B', date: 'today', time: '23:00' }); await run('add', { name: 'B', date: 'tomorrow', time: '23:00' }); r = await run('edit', { event: stored().find((x) => x.name === 'B' && x.at === start).id, date: 'tomorrow' }); ok(/already on that channel/.test(r.content) && stored().filter((x) => x.name === 'B' && x.at === start).length === 1, 'an edit cannot make a copy of another event');
+
 fresh(); await run('add', { name: 'T', date: 'today', time: '23:00' }); const jobs = [];
 await worker.scheduled({ scheduledTime: start - 30 * M + 19000 }, env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
 ok(posts.length === 1, 'the live timer calls the reminders');
 const names = COMMANDS.map((c) => c.name); ok(names.includes('event') && names.includes('kvk') && names.includes('Translate') && new Set(names).size === names.length, 'the command list keeps every old command');
 const deep = (o) => o.every((x) => x.description.length <= 100 && deep(x.options || [])); ok(COMMANDS.filter((c) => c.description).every((c) => deep(c.options || [])), 'command text fits Discord limits');
 
-console.log('\n--- reply to the officer ---\n' + sample + '\n\n--- list ---\n' + listed + '\n');
+console.log('\n--- reply to the officer ---\n' + sample + '\n\n--- list ---\n' + listed + '\n\n--- edit ---\n' + edited + '\n');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

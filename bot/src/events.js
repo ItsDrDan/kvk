@@ -1,4 +1,4 @@
-/* Event reminders: /event add, /event list, /event remove, and the timer that posts one reminder before each event.
+/* Event reminders: /event add, /event list, /event edit, /event remove, and the timer that posts one reminder before each event.
    Times are typed in UTC (the game's clock) and shown in each reader's own time zone by Discord.
    A reminder posts only in the channel where its event was added. Members see that channel's events; officers see them all.
    KV keys: "events" (server id → its events), "ev:<server>:<event>:<start>" (reminder already posted for that start). */
@@ -20,6 +20,16 @@ export const EVENT_COMMANDS = [{
         { type: 3, name: 'note', description: 'One extra line, for example: bring cavalry', required: false, max_length: 200 }
       ] },
     { type: 1, name: 'list', description: 'Show the events for this channel in your own time zone' },
+    { type: 1, name: 'edit', description: 'Officers: change an event; fill in only what should change',
+      options: [
+        { type: 3, name: 'event', description: 'Pick the event', required: true, autocomplete: true },
+        { type: 3, name: 'name', description: 'New name', required: false, max_length: 60 },
+        { type: 3, name: 'date', description: 'New UTC date: 2027-01-04, today, tomorrow, or a weekday like sat', required: false, max_length: 12 },
+        { type: 3, name: 'time', description: 'New start time in UTC (game time), 24-hour: 14:00', required: false, max_length: 5 },
+        { type: 3, name: 'repeat', description: 'How often it happens', required: false, choices: REPEATS.map((r) => ({ name: r[1], value: r[0] })) },
+        { type: 4, name: 'before', description: 'Minutes before the start to post the reminder', required: false, min_value: 5, max_value: 1440 },
+        { type: 3, name: 'note', description: 'New extra line; type none to take it off', required: false, max_length: 200 }
+      ] },
     { type: 1, name: 'remove', description: 'Officers: remove an event',
       options: [{ type: 3, name: 'event', description: 'Pick the event', required: true, autocomplete: true }] }
   ]
@@ -93,6 +103,33 @@ export async function handleEvent(env, it, now) {
     all[gid] = list.filter((e) => e !== hit);
     await env.KV.put('events', JSON.stringify(all));
     return say('Removed **' + hit.name + '**. It can take a minute to stop.');
+  }
+  if (sub.name === 'edit') {
+    const hit = next.find((x) => x.e.id === o.event);
+    if (!hit) return say('I could not find that event. Pick one from the list that pops up as you type.');
+    const old = hit.e, e = Object.assign({}, old);
+    if (o.name != null) { e.name = clean(o.name, 60); if (!e.name) return say('The event needs a name.'); }
+    if (o.repeat != null) e.repeat = every({ repeat: o.repeat })[0];
+    if (o.before != null) e.before = Math.min(1440, Math.max(5, Number(o.before) || 30));
+    if (o.note != null) e.note = /^none$/i.test(String(o.note).trim()) ? '' : clean(o.note, 200);
+    // Keeps the part that was not typed. A new repeat counts from the next start, not from the day the event was first added.
+    if (e.repeat !== old.repeat) e.at = hit.at;
+    if (o.date != null || o.time != null) {
+      const was = new Date(e.at).toISOString();
+      e.at = parseStart(o.date != null ? o.date : was.slice(0, 10), o.time != null ? o.time : was.slice(11, 16), now);
+      if (e.at == null) return say('I could not read that date and time, so nothing changed. Use UTC, like date `2027-01-04` (or `sat`) and time `14:00`.');
+      if (e.at > now + 400 * DAY) return say('That date is more than a year away, so nothing changed. Check the year.');
+    }
+    const at = nextStart(e, now);
+    if (!at) return say('That time has already passed (' + ts(e.at, 'f') + ' your time), so nothing changed. It is now ' + utc(now) + '.');
+    if (at === hit.at && ['name', 'repeat', 'before', 'note'].every((k) => e[k] === old[k])) return say('Nothing changed. Fill in the boxes you want to change, like `time` or `note`.');
+    if (next.some((x) => x.e !== old && x.e.name.toLowerCase() === e.name.toLowerCase() && x.e.channel === e.channel && x.at === at)) return say('**' + e.name + '** at that time is already on that channel\'s list, so nothing changed.');
+    const posted = await env.KV.get('ev:' + gid + ':' + e.id + ':' + at);
+    all[gid] = next.map((x) => (x.e === old ? e : x.e));
+    await env.KV.put('events', JSON.stringify(all));
+    return say('Changed **' + e.name + '**: ' + ts(at, 'F') + ' your time (' + utc(at) + '), ' + every(e)[1].toLowerCase() + '. ' +
+      (posted ? 'The reminder for this start already posted in <#' + e.channel + '>, so I will not post it again.' : 'I will post in <#' + e.channel + '> ' + e.before + ' minutes before.') +
+      (posted ? '' : '\n\nThe reminder will look like this:\n' + reminderText(e, at)));
   }
   if (sub.name === 'add') {
     const name = clean(o.name, 60), repeat = every({ repeat: o.repeat })[0], before = Math.min(1440, Math.max(5, Number(o.before) || 30));

@@ -21,6 +21,7 @@ Slash commands and automatic slot reminders for the signup page. It runs as a Cl
 | `/language language:` | pick the language Translate gives you, or Automatic | only you |
 | `/event add name: date: time: repeat: before: note:` | add an event; its reminder posts in the channel you are in; times in UTC (needs Manage Server or Manage Events) | only you |
 | `/event list` | this channel's events in your own time zone (officers see every channel's) | only you |
+| `/event edit event: name: date: time: repeat: before: note:` | change one; fill in only what should change, `note: none` takes the note off (same permission as add) | only you |
 | `/event remove event:` | remove one (same permission as add) | only you |
 | `/say language: text:` | posts your message with its translation | everyone |
 
@@ -28,7 +29,7 @@ Command replies never ping anyone. Reminders ping members who saved a Discord us
 
 ## Event reminders
 
-The bot posts one reminder before each event, only in the channel where the event was added (30 minutes unless `before:` says otherwise) and pings nobody. If Discord refuses the post, it tries again every 5 minutes until the start, and `/event list` shows a warning. Up to 25 events per server. To change an event, remove it and add it again.
+The bot posts one reminder before each event, only in the channel where the event was added (30 minutes unless `before:` says otherwise) and pings nobody. If Discord refuses the post, it tries again every 5 minutes until the start, and `/event list` shows a warning. Up to 25 events per server. An edited event stays in its channel; to move it, remove it and add it in the other channel.
 
 ## Gift codes
 
