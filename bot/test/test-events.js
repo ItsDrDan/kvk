@@ -35,7 +35,7 @@ r = await run('add', { name: 'X', date: 'today', time: '14:00' }); ok(/already p
 r = await run('add', { name: 'Swordland **Summit**', date: 'today', time: '23:00', repeat: '2weeks', note: 'Bring your best march' });
 const sample = r.content;
 ok(r.flags === 64 && stored().length === 1 && /Swordland Summit/.test(r.content) && /every 2 weeks/.test(r.content), 'adds an event and answers only the officer');
-r = await run('add', { name: 'swordland summit', date: 'today', time: '23:00' }); ok(/already on the list/.test(r.content) && stored().length === 1, 'refuses the same event twice');
+r = await run('add', { name: 'swordland summit', date: 'today', time: '23:00' }); ok(/already on this channel/.test(r.content) && stored().length === 1, 'refuses the same event twice');
 
 const start = Date.UTC(2026, 11, 27, 23);
 await minutes(NOW, start + 2 * H + 19000);
@@ -52,9 +52,14 @@ discord = 200; await minutes(start - 29 * M, start); ok(posts.length === 2 && po
 fresh(); await run('add', { name: 'A', date: 'today', time: '23:00' }); discord = 'down'; await runEvents(env, start - 30 * M); discord = 200; await minutes(start - 29 * M, start);
 ok(posts.length === 0, 'if Discord never answers, it does not risk a double post');
 
-fresh(); await run('add', { name: 'Tyrant', date: 'sat', time: '20:00', repeat: 'weekly', channel: '777' }); await run('add', { name: 'KvK', date: 'tomorrow', time: '10:00', before: 60 });
-r = await run('list', {}, { member: { permissions: '0', user: { id: '2' } } });
-const listed = r.content; ok(r.flags === 64 && listed.indexOf('KvK') < listed.indexOf('Tyrant') && /<#777>/.test(listed), 'any member can list events, soonest first');
+fresh(); await run('add', { name: 'Tyrant', date: 'sat', time: '20:00', repeat: 'weekly' }, { channel_id: '777' }); await run('add', { name: 'KvK', date: 'tomorrow', time: '10:00', before: 60 });
+r = await run('list');
+const listed = r.content; ok(r.flags === 64 && listed.indexOf('KvK') < listed.indexOf('Tyrant') && /<#777>/.test(listed), 'officers see every event, soonest first');
+const member = { member: { permissions: '0', user: { id: '2' } } };
+r = await run('list', {}, member); ok(/KvK/.test(r.content) && !/Tyrant/.test(r.content), 'members see only the events of the channel they are in');
+ok((await handleEvent(env, it('remove', { event: 'tyr' }, Object.assign({ type: 4 }, member)), NOW)).data.choices.length === 0, 'remove suggests nothing to members');
+await minutes(Date.UTC(2027, 0, 2, 19, 0), Date.UTC(2027, 0, 2, 20)); ok(posts.length === 1 && posts[0].url.endsWith('/channels/777/messages'), 'a reminder posts only in the channel where the event was added');
+ok(!COMMANDS.find((c) => c.name === 'event').options[0].options.some((x) => x.name === 'channel'), 'there is no channel choice');
 const auto = await handleEvent(env, it('remove', { event: 'tyr' }, { type: 4 }), NOW);
 ok(auto.type === 8 && auto.data.choices.length === 1 && /Tyrant/.test(auto.data.choices[0].name), 'remove suggests matching events');
 r = await run('remove', { event: auto.data.choices[0].value }, { member: { permissions: '0', user: { id: '2' } } }); ok(stored().length === 2, 'members cannot remove events');
