@@ -19,9 +19,16 @@ Slash commands and automatic slot reminders for the signup page. It runs as a Cl
 | Translate (press and hold or right-click a message → Apps) | that message in your language: your `/language` choice, or else your Discord app language | only you |
 | Post translation (same menu) | pick a language, and the message is posted in it with a link to the original | everyone |
 | `/language language:` | pick the language Translate gives you, or Automatic | only you |
+| `/event add name: date: time: repeat: before: channel: note:` | add an event reminder; times in UTC (needs Manage Server or Manage Events) | only you |
+| `/event list` | coming events in your own time zone | only you |
+| `/event remove event:` | remove one (same permission as add) | only you |
 | `/say language: text:` | posts your message with its translation | everyone |
 
 Command replies never ping anyone. Reminders ping members who saved a Discord user ID on the signup page.
+
+## Event reminders
+
+The bot posts one reminder before each event (30 minutes unless `before:` says otherwise) and pings nobody. If Discord refuses the post, it tries again every 5 minutes until the start, and `/event list` shows a warning. Up to 25 events per server. To change an event, remove it and add it again.
 
 ## Gift codes
 
@@ -71,6 +78,9 @@ node test/test-translate.js
 ```
 ```bash
 node test/test-codes.js
+```
+```bash
+node test/test-events.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.

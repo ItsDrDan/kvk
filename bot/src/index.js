@@ -4,9 +4,11 @@
    - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
    - Translate, Post translation, /language and /say live in translate.js.
    - New gift codes are announced by codes.js.
+   - /event and its reminders live in events.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
+import { EVENT_COMMANDS, handleEvent, runEvents } from './events.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -33,7 +35,7 @@ export const COMMANDS = [{
         { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
       ] }
   ]
-}, ...TRANSLATE_COMMANDS];
+}, ...EVENT_COMMANDS, ...TRANSLATE_COMMANDS];
 
 // ---------- small helpers ----------
 const pad = (x) => (x < 10 ? '0' : '') + x;
@@ -273,6 +275,10 @@ export default {
       try { return json(await handleCommand(env, it)); }
       catch (e) { return json(reply('Something went wrong reading the signup data. Try again in a minute.', true)); }
     }
+    if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
+      try { return json(await handleEvent(env, it)); }
+      catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
+    }
     if ((it.type === 2 || it.type === 3 || it.type === 4) && it.data) {
       try { const r = await handleTranslate(env, it, (p) => ctx.waitUntil(p)); if (r) return json(r); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
@@ -282,6 +288,7 @@ export default {
   async scheduled(event, env, ctx) {
     const now = (event && event.scheduledTime) || Date.now();
     ctx.waitUntil(runReminders(env, now));
+    ctx.waitUntil(runEvents(env, now));
     if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
   }
 };
