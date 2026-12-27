@@ -44,9 +44,14 @@ A separate scheduled task (the Kingshot gift code redeemer) adds a line to `code
 
 The file is public, so it holds codes and dates only, never player IDs or names. Lines more than 3 days old are never posted.
 
-## Gear calculator
+## Calculators
 
-`/gear` takes a governor gear tier, stars and Infusion level, and says whether the next star or the next Infusion level is the better buy (Satin per +1% attack and defense). With `satin`, `threads` and `vision` filled in, it also shows how far six matching pieces get and about how many KvK points that is on prep Day 5. Only the person asking sees the answer unless they add `public: True`. Nothing is stored. Costs are typed from kingshot.net (December 2026) in `src/gear.js`; set bonuses and Material Exchange trades are left out of the choice.
+`/calc` shows a private menu of ten calculators: governor gear, charms, pets, hero gear, hero stars, hero widgets, Truegold buildings, Master emblems, troops and VIP. `/gear`, `/charms`, `/pets` and `/herogear` open their form directly.
+
+1. Fill in the short pop-up form. The private answer shows the cost, the gain, and the KvK points with the best prep day to spend on.
+2. **Add my materials** shows what is short and how far the materials go. **Change numbers** reopens the form filled in. **Show everyone** posts the answer in the channel (only for people who can post there).
+
+Officers (Manage Server or Manage Events) can run `/calc post:True` to leave the menu in a channel. Nothing is stored: the numbers travel inside the buttons. To add a calculator, add an entry to `CALCS` in `src/calc.js`. Costs are fan-site numbers (December 2026) in `src/calcdata.js` and `src/gear.js`.
 
 ## Set it up (about 15 minutes, once)
 
@@ -92,6 +97,9 @@ node test/test-events.js
 ```
 ```bash
 node test/test-gear.js
+```
+```bash
+node test/test-calc.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
