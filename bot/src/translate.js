@@ -234,7 +234,7 @@ export async function handleTranslate(env, it, later) {
     const code = findLang(opts.language);
     if (!code) return note('I do not know that language. Run `/language` again and pick one from the list.');
     if (old !== code) await env.KV.put(key, code);
-    return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → KvK Signup → Translate.');
+    return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → Kingdom 174 Bot → Translate.');
   }
   if (name === 'say') {
     const to = findLang(opts.language), text = String(opts.text || '').trim();

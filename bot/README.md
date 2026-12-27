@@ -1,5 +1,7 @@
 # KvK Signup Discord bot
 
+Its name in Discord is **Kingdom 174 Bot**.
+
 Slash commands and automatic slot reminders for the signup page. It runs as a Cloudflare Worker on the free plan: Discord sends each command to it over HTTPS, and a timer checks every minute for slots that start soon. The translation commands use Cloudflare Workers AI and see only the message someone picks or types; translated text is not stored. The bot only reads the signup data. It never writes to Firebase.
 
 ## Commands
@@ -25,7 +27,7 @@ Command replies never ping anyone. Reminders ping members who saved a Discord us
 
 Run the commands from this `bot` folder.
 
-1. **Discord application.** At https://discord.com/developers/applications choose New Application, name it (for example "KvK Signup"). On General Information copy the **Application ID** and **Public Key** into `wrangler.toml`. On the Bot page choose Reset Token and keep the token for step 4. Do not paste the token into any file or chat.
+1. **Discord application.** At https://discord.com/developers/applications choose New Application, name it (for example "Kingdom 174 Bot"). On General Information copy the **Application ID** and **Public Key** into `wrangler.toml`. On the Bot page choose Reset Token and keep the token for step 4. Do not paste the token into any file or chat.
 2. **Cloudflare login.** Make a free account at https://dash.cloudflare.com, then:
    ```bash
    npx wrangler login

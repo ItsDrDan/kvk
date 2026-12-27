@@ -1,4 +1,4 @@
-/* KvK Signup — Discord bot (Cloudflare Worker).
+/* Kingdom 174 Bot (KvK Signup's Discord bot; Cloudflare Worker).
    - Slash commands arrive as HTTP posts from Discord (no always-on process).
    - A timer (cron) posts a reminder before each published slot.
    - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
@@ -255,7 +255,7 @@ const json = (o, status) => new Response(JSON.stringify(o), { status: status || 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === '/') return new Response('KvK Signup bot is running.');
+    if (request.method === 'GET' && url.pathname === '/') return new Response('Kingdom 174 Bot is running.');
     // Registers the fixed command list above. Safe to open more than once: it always sends the same list.
     if (request.method === 'GET' && url.pathname === '/register') {
       const r = await fetch('https://discord.com/api/v10/applications/' + env.DISCORD_APP_ID + '/commands', {

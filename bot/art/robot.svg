@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<radialGradient id="bg" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#6a5cf0"/><stop offset="1" stop-color="#2a1f7a"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"/><stop offset="1" stop-color="#f7a823"/></linearGradient>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c3d3ee"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g stroke="#1d1650" stroke-width="18" stroke-linejoin="round" stroke-linecap="round">
+<path d="M330 900 Q330 770 440 770 H584 Q694 770 694 900 V1040 H330Z" fill="url(#body)"/>
+<rect x="462" y="730" width="100" height="60" rx="16" fill="#8fa5cc"/>
+<rect x="172" y="500" width="80" height="150" rx="34" fill="#ffb938"/>
+<rect x="772" y="500" width="80" height="150" rx="34" fill="#ffb938"/>
+<rect x="222" y="390" width="580" height="370" rx="130" fill="url(#body)"/>
+<rect x="282" y="452" width="460" height="246" rx="92" fill="#1b2350"/>
+<path d="M322 404 L286 190 L412 288 L512 130 L612 288 L738 190 L702 404 Q512 356 322 404Z" fill="url(#gold)"/>
+<circle cx="286" cy="182" r="30" fill="#ff6b8b"/><circle cx="512" cy="122" r="34" fill="#4fe0d0"/><circle cx="738" cy="182" r="30" fill="#ff6b8b"/>
+</g>
+<path d="M512 292 L546 332 L512 372 L478 332Z" fill="#e5325f" stroke="#1d1650" stroke-width="12" stroke-linejoin="round"/>
+<ellipse cx="410" cy="556" rx="44" ry="54" fill="#5ff2e4"/><ellipse cx="614" cy="556" rx="44" ry="54" fill="#5ff2e4"/>
+<circle cx="426" cy="536" r="15" fill="#fff"/><circle cx="630" cy="536" r="15" fill="#fff"/>
+<path d="M462 618 Q512 668 562 618" fill="none" stroke="#5ff2e4" stroke-width="18" stroke-linecap="round"/>
+<ellipse cx="342" cy="630" rx="30" ry="17" fill="#ff7fa3" opacity=".85"/><ellipse cx="682" cy="630" rx="30" ry="17" fill="#ff7fa3" opacity=".85"/>
+<path d="M512 938 C470 900 448 884 448 858 A32 32 0 0 1 512 848 A32 32 0 0 1 576 858 C576 884 554 900 512 938Z" fill="#ff6b8b" stroke="#1d1650" stroke-width="12"/>
+</svg>
