@@ -18,6 +18,8 @@ binding = "AI"
 remote = true
 
 [vars]
+# The gift code redeemer adds new codes to this file (bot/codes.json in this repo).
+CODES_URL = "https://raw.githubusercontent.com/ItsDrDan/kvk/main/bot/codes.json"
 SITE_URL = "https://itsdrdan.github.io/kvk/"
 FIREBASE_DB_URL = "https://kvk-signup-d6fda-default-rtdb.firebaseio.com"
 FIREBASE_API_KEY = "AIzaSyCzvzFWFovAOfrMLMVyKlhxzIFLYT5N1tc"

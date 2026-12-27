@@ -3,8 +3,10 @@
    - A timer (cron) posts a reminder before each published slot.
    - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
    - Translate, Post translation, /language and /say live in translate.js.
+   - New gift codes are announced by codes.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
+import { codesDue, runCodes } from './codes.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -277,5 +279,9 @@ export default {
     }
     return json(reply('I do not know that command.', true));
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env, event && event.scheduledTime)); }
+  async scheduled(event, env, ctx) {
+    const now = (event && event.scheduledTime) || Date.now();
+    ctx.waitUntil(runReminders(env, now));
+    if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
+  }
 };

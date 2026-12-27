@@ -23,6 +23,16 @@ Slash commands and automatic slot reminders for the signup page. It runs as a Cl
 
 Command replies never ping anyone. Reminders ping members who saved a Discord user ID on the signup page.
 
+## Gift codes
+
+A separate scheduled task (the Kingshot gift code redeemer) adds a line to `codes.json` after it redeems a new code. The bot reads that file every 5 minutes and posts each new code once, in the channel chosen in `/kvk setup`, for servers linked to the kingdom named in the file. It pings nobody.
+
+```json
+{ "kingdom": "174", "codes": [{ "code": "SANTAHEARD", "date": "2026-12-27", "status": "redeemed" }] }
+```
+
+The file is public, so it holds codes and dates only, never player IDs or names. Lines more than 3 days old are never posted.
+
 ## Set it up (about 15 minutes, once)
 
 Run the commands from this `bot` folder.
@@ -58,6 +68,9 @@ node test/test-bot.js
 ```
 ```bash
 node test/test-translate.js
+```
+```bash
+node test/test-codes.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.

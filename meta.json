@@ -26,6 +26,11 @@
       "what": "Discord translation: a Translate message command (private reply in each person's own language), a Post translation message command (language buttons, public post), /language and /say, on Cloudflare Workers AI's free daily allowance, with game words for 15 languages",
       "where": "bot/src/translate.js",
       "use": "add TRANSLATE_COMMANDS to the command list and call handleTranslate(env, interaction, waitUntil); needs an [ai] binding and KV; tests in bot/test/test-translate.js"
+    },
+    {
+      "what": "Discord announcements from a JSON file on GitHub: a scheduled task adds a line, the bot's timer posts each new line once",
+      "where": "bot/src/codes.js",
+      "use": "set CODES_URL and call runCodes(env, guilds, now) from the timer; tests in bot/test/test-codes.js"
     }
   ]
 }
