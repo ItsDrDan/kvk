@@ -1,7 +1,7 @@
 /* Answers with a silly line when someone tags the bot (@Kingdom 174 Bot).
    Discord only tells a bot about messages over an always-open connection, so one Durable Object ("Chat") holds it. The one-minute timer
    checks on it and reconnects if needed. It runs apart from the commands and reminders: if it breaks, they keep working.
-   Free plan: one object awake all day uses about 11,060 of the 13,000 GB-s per day, so there must never be a second one.
+   Free plan: one object awake all day uses about 11,060 of the 13,000 GB-s per day, so there must never be a second one that stays awake (officer.js uses one that sleeps).
    Discord only sends this bot the text of messages that tag it; other messages arrive without text and are dropped. Nothing is stored.
    Turn it off: set CHATTER = "off" in wrangler.toml and deploy. The lines are in lines.js. */
 import { GENERAL, TOPICS, TIRED } from './lines.js';

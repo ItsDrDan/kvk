@@ -3,7 +3,7 @@
    link that works once, for 10 minutes. The sign-up page sends the link's code here together with proof of which device it is (its Firebase sign-in),
    and that device becomes an officer. Once an hour, devices of people who no longer have the role lose it again.
    Only the home server can do this: anyone can link another server to any kingdom.
-   Codes and the list of devices are kept in the Chat object's storage, not in KV, so a code can never be used twice.
+   Codes and the list of devices are kept in a Durable Object (a second Chat object that never connects to Discord), not in KV, so a code can never be used twice.
    The Firebase rules let this bot's own sign-in change officers of kingdom 174 only (firebase-rules.json). Officers made by hand are never touched. */
 const CODE = /^[\w-]{22}$/, LIFE = 10 * 60000, MOST = 5;
 const API = 'https://discord.com/api/v10', roles = (g) => (g && Array.isArray(g.officers) ? g.officers : []);
@@ -26,7 +26,9 @@ export async function desk(storage, op, b) {
   if (op === 'all') return [...(await storage.list({ prefix: 'officer:' })).values()];
   return null;
 }
-const ask = async (env, op, b) => (await env.CHAT.get(env.CHAT.idFromName('main')).fetch('https://chat/officer/' + op, { method: 'POST', body: JSON.stringify(b || {}) })).json();
+// Its own object, not the one that holds the Discord connection: that one can keep running older code for a long time after an update.
+// This one sleeps between uses, so it costs next to nothing.
+const ask = async (env, op, b) => (await env.CHAT.get(env.CHAT.idFromName('officers')).fetch('https://chat/officer/' + op, { method: 'POST', body: JSON.stringify(b || {}) })).json();
 
 // true or false only when Discord really said so; anything else is an error, so a Discord outage never adds or removes anyone
 async function holds(env, gid, user, list) {
