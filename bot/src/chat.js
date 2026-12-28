@@ -106,5 +106,6 @@ export class Chat {
 
 export const keepChatting = async (env) => {
   if (!env.CHAT || env.CHATTER !== 'on') return;
-  try { await (await env.CHAT.get(env.CHAT.idFromName('main')).fetch('https://chat/check')).text(); } catch (e) { console.log('chat: ' + (e && e.message || e)); }
+  try { console.log('chat: ' + await (await env.CHAT.get(env.CHAT.idFromName('main')).fetch('https://chat/check')).text()); }   // seen with: npx wrangler tail
+  catch (e) { console.log('chat: ' + (e && e.message || e)); }
 };
