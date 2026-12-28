@@ -168,7 +168,7 @@ async function finishSay(env, it, text, to) {
 }
 
 // ---------- Post translation: pick a message, tap a language, and the translation is posted for everyone ----------
-const QUICK = ['es-419', 'ru', 'ko', 'ar', 'tr', 'fr', 'it', 'id', 'zh-CN', 'zh-TW']; // one-tap buttons; every other language is in the lists below them
+const QUICK = ['es-419', 'ru', 'ko', 'ja', 'ar', 'tr', 'fr', 'it', 'id', 'zh-CN', 'zh-TW']; // one-tap buttons; every other language is in the lists below them
 const option = (c) => ({ label: LANGS[c][0], value: c, description: LANGS[c][1] });
 export function languageMenu() {
   const rows = [];

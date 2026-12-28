@@ -87,7 +87,7 @@ const pick = (msg, extra) => send(Object.assign({ channel_id: 'C', member: { nic
 r = await pick(mine);
 const shown = r.data;
 ok(r.type === 4 && shown.flags === 64 && !asked && !calls.length, 'Post translation first shows a private menu and posts nothing');
-ok(shown.components.slice(0, 2).flatMap((x) => x.components).map((b) => b.label).join() === 'Spanish,Russian,Korean,Arabic,Turkish,French,Italian,Indonesian,Chinese (Simplified),Chinese (Traditional)' && shown.components.length <= 5, 'ten one-tap language buttons, within the Discord row limit');
+ok(shown.components.slice(0, 3).flatMap((x) => x.components).map((b) => b.label).join() === 'Spanish,Russian,Korean,Japanese,Arabic,Turkish,French,Italian,Indonesian,Chinese (Simplified),Chinese (Traditional)' && shown.components.length <= 5, 'eleven one-tap language buttons, within the Discord row limit');
 const ids = languageMenu().flatMap((x) => x.components.flatMap((c) => c.options ? c.options.map((o) => o.value) : [c.custom_id.slice(5)]));
 ok(new Set(ids).size === Object.keys(LANGS).length && ids.length === Object.keys(LANGS).length && languageMenu().every((x) => !x.components[0].options || x.components[0].options.length <= 25), 'every language is offered once, within the Discord list limit');
 const tap = (data) => send({ type: 3, data, message: { embeds: shown.embeds } });
@@ -96,7 +96,7 @@ r = await tap({ custom_id: 'post:tr' });
 ok(r.type === 7 && r.data.components.length === 0, 'the buttons disappear while it works, so it cannot post twice');
 ok(asked.messages[0].content.includes('into Turkish') && calls[0].method === 'POST' && calls[0].url.endsWith('/webhooks/42/tok') && !calls[0].body.flags, 'tapping Turkish posts a Turkish translation for everyone');
 ok(calls[0].body.content === '-# 🌐 **[XXX] DrDan** · English → Turkish · [original](<https://discord.com/channels/G/C/555>)\nRalli 14:30 <@9> @everyone' && calls[0].body.allowed_mentions.parse.length === 0, 'the post names the writer, links the original and pings nobody');
-ok(calls[1].method === 'PATCH' && /Posted in Turkish/.test(calls[1].body.content) && calls[1].body.components.length === 4, 'the private menu comes back for another language');
+ok(calls[1].method === 'PATCH' && /Posted in Turkish/.test(calls[1].body.content) && calls[1].body.components.length === 5, 'the private menu comes back for another language');
 await tap({ custom_id: 'postlist:0', values: ['de'] });
 ok(asked.messages[0].content.includes('into German') && calls[0].method === 'POST', 'a language from the list works too');
 answer = 'tr\nmerhaba'; await tap({ custom_id: 'post:tr' });
