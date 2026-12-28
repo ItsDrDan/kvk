@@ -58,7 +58,8 @@ export async function officerLink(env, it, g, now) {
 // ---------- the sign-up page sends the code here ----------
 // db: { get(k, path), put(k, path, value) → true or false }, signed in as this bot
 export async function claim(env, request, guilds, db, now) {
-  const head = { 'Access-Control-Allow-Origin': new URL(env.SITE_URL).origin, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST', Vary: 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
+  const from = request.headers.get('Origin'), site = from && from === env.SITE_ALSO ? from : new URL(env.SITE_URL).origin;
+  const head = { 'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST', Vary: 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
   const out = (why, status) => new Response(JSON.stringify(why === 'ok' ? { ok: true } : { ok: false, why }), { status: status || 200, headers: head });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
   let b; try { const t = await request.text(); if (t.length > 6000) throw 0; b = JSON.parse(t); } catch (e) { return out('bad', 400); }

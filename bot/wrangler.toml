@@ -31,11 +31,13 @@ new_sqlite_classes = ["Chat"]
 CHATTER = "on"
 # The gift code redeemer adds new codes to this file (bot/codes.json in this repo).
 CODES_URL = "https://raw.githubusercontent.com/ItsDrDan/kvk/main/bot/codes.json"
-SITE_URL = "https://kingdom174.kvk-signup-bot.workers.dev/signup/"
+SITE_URL = "https://kingdom174.com/signup/"
+# The site also answers at its first address (kingdom174.com forwards there until the move), so officer links must work from both.
+SITE_ALSO = "https://kingdom174.kvk-signup-bot.workers.dev"
 # The Discord server whose officers write the kingdom page (/kingdom edit).
 HOME_GUILD = "1368784575513362482"
 # The Kingdom 174 website: calculator answers get a button that opens it. Remove this line to hide the button.
-PLANNER_URL = "https://kingdom174.kvk-signup-bot.workers.dev/"
+PLANNER_URL = "https://kingdom174.com/"
 FIREBASE_DB_URL = "https://kvk-signup-d6fda-default-rtdb.firebaseio.com"
 FIREBASE_API_KEY = "AIzaSyCzvzFWFovAOfrMLMVyKlhxzIFLYT5N1tc"
 # From the Discord developer portal (General Information). Both are public values.
