@@ -6,12 +6,14 @@
    - New gift codes are announced by codes.js.
    - /event and its reminders live in events.js.
    - The calculators (/calc, /gear, /charms, /pets, /herogear) live in calc.js, with their numbers in gear.js and calcdata.js.
+     sitelink.js adds the button that opens the same numbers on the Kingdom 174 website.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
 import { Chat, keepChatting } from './chat.js';
 import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './events.js';
 import { CALC_COMMANDS, handleCalc } from './calc.js';
+import { withSite } from './sitelink.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -280,7 +282,7 @@ export default {
       catch (e) { return json(reply('Something went wrong reading the signup data. Try again in a minute.', true)); }
     }
     if ((it.type === 2 && it.data && CALC_COMMANDS.some((c) => c.name === it.data.name)) || ((it.type === 3 || it.type === 5) && it.data && /^c:/.test(String(it.data.custom_id || '')))) {
-      try { return json(handleCalc(it) || reply('I do not know that button. Run `/calc` again.', true)); }
+      try { return json(withSite(it, handleCalc(it), env.PLANNER_URL) || reply('I do not know that button. Run `/calc` again.', true)); }
       catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
     }
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
