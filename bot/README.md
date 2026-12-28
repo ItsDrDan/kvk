@@ -34,6 +34,12 @@ The bot posts one reminder before each event, only in the channel where the even
 
 **Pings.** A role can be pinged when it allows anyone to mention it, or when both the officer and the bot have Mention @everyone, @here, and All Roles in the channel; otherwise the bot says so and saves nothing. @everyone is refused. People opt in with a 🔔 button, on the `/event signup` post or on the reminder of a repeating event, and stop with the button in the private answer (tap 🔔 again to get it back). Opting in needs no permission. Up to 240 people per event.
 
+## Tag it for a joke
+
+Tag the bot in a message and it answers in a second or two with one of the lines in `src/lines.js`. Some lines match words such as bear, KvK, shield or "good bot". It pings nobody, ignores plain replies to its posts, stays quiet in #announcements, #read-first and the castle guide, and says nothing when a message is about something serious. One person gets six answers in five minutes, then a goodbye line and a short silence.
+
+Discord sends messages only over an always-open connection, so `src/chat.js` keeps one in a Durable Object, checked by the one-minute timer. It uses about 85% of the free daily allowance for Durable Objects, so never run a second one on the same account. It runs apart from the commands and reminders. To turn it off, set `CHATTER = "off"` in `wrangler.toml` and deploy.
+
 ## Gift codes
 
 A separate scheduled task (the Kingshot gift code redeemer) adds a line to `codes.json` after it redeems a new code. The bot reads that file every 5 minutes and posts each new code once, in the channel chosen in `/kvk setup`, for servers linked to the kingdom named in the file. It pings nobody.
@@ -94,6 +100,7 @@ node test/test-codes.js
 ```
 ```bash
 node test/test-events.js
+node test/test-chat.js
 ```
 ```bash
 node test/test-gear.js

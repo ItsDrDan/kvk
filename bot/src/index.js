@@ -9,6 +9,7 @@
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
+import { Chat, keepChatting } from './chat.js';
 import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './events.js';
 import { CALC_COMMANDS, handleCalc } from './calc.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
@@ -258,6 +259,7 @@ async function verify(env, request, body) {
 }
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
 
+export { Chat };   // answers when someone tags the bot (chat.js)
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -299,6 +301,7 @@ export default {
     const now = (event && event.scheduledTime) || Date.now();
     ctx.waitUntil(runReminders(env, now));
     ctx.waitUntil(runEvents(env, now));
+    ctx.waitUntil(keepChatting(env));
     if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
   }
 };

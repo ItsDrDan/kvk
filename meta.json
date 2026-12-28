@@ -41,6 +41,11 @@
       "what": "Discord calculators as pop-up forms: one entry per calculator (fields, materials, solve) gives the form, a private answer, a materials form with shortages and how far they go, and a Show everyone button; nothing stored, state travels in the button ids. Kingshot cost tables included",
       "where": "bot/src/calc.js (tables: bot/src/calcdata.js, bot/src/gear.js)",
       "use": "add CALC_COMMANDS and send c: buttons and type 5 modal submits to handleCalc(interaction); add a calculator by adding to CALCS; tests in bot/test/test-calc.js"
+    },
+    {
+      "what": "Discord bot that answers the moment it is tagged, on Cloudflare's free plan: one Durable Object keeps the gateway connection open, with resume, reconnect, login cap and per-person limits; 125 funny lines",
+      "where": "bot/src/chat.js (lines: bot/src/lines.js)",
+      "use": "export Chat, bind it as CHAT, call keepChatting(env) from a one-minute timer; only one per Cloudflare account on the free plan; tests in bot/test/test-chat.js"
     }
   ]
 }

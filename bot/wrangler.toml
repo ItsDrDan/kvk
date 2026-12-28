@@ -17,7 +17,18 @@ id = "0266506cf6844389ac7bf2ed7f77bd42"
 binding = "AI"
 remote = true
 
+# Holds the open connection to Discord that lets the bot answer when someone tags it (src/chat.js).
+[[durable_objects.bindings]]
+name = "CHAT"
+class_name = "Chat"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Chat"]
+
 [vars]
+# "on": answers with a silly line when tagged. "off": never does.
+CHATTER = "on"
 # The gift code redeemer adds new codes to this file (bot/codes.json in this repo).
 CODES_URL = "https://raw.githubusercontent.com/ItsDrDan/kvk/main/bot/codes.json"
 SITE_URL = "https://itsdrdan.github.io/kvk/"

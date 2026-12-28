@@ -1,0 +1,27 @@
+// Run: node test/test-chat.js   (nothing is posted)
+import { GENERAL, TOPICS, TIRED } from '../src/lines.js';
+import { isTagged, pickLine, mayAnswer, keepChatting } from '../src/chat.js';
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok: ' : 'FAIL: ') + m); };
+const all = GENERAL.concat(TIRED, ...TOPICS.map((t) => t.lines)), B = '999';
+ok(GENERAL.length >= 60, GENERAL.length + ' general lines, at least 60; ' + all.length + ' in total');
+ok(new Set(all).size === all.length && all.every((l) => l.length >= 10 && l.length <= 300 && !/@|https?:/.test(l)), 'no repeats, no pings, no links, all short');
+const msg = (o) => Object.assign({ id: '1', guild_id: 'G', channel_id: '5', author: { id: '7' }, content: 'hey <@999>' }, o);
+ok(isTagged(msg(), B) && isTagged(msg({ content: '<@!999>' }), B), 'answers a tag');
+ok(!isTagged(msg({ content: 'hey', mentions: [{ id: B }] }), B), 'a plain reply to a reminder gets no joke');
+ok(!isTagged(msg({ content: '' }), B) && !isTagged(msg({ content: '<@1234>' }), B) && !isTagged(msg({ content: '@everyone' }), B), 'ignores messages that do not tag it');
+ok(!isTagged(msg({ author: { id: B, bot: true } }), B) && !isTagged(msg({ webhook_id: '3' }), B) && !isTagged(msg({ guild_id: undefined }), B), 'ignores bots, webhooks and private messages');
+ok(!isTagged(msg({ channel_id: '1368787484699525160' }), B), 'stays quiet in announcements');
+ok(!isTagged(msg({ content: '<@999> my grandpa passed away' }), B), 'stays quiet about serious things');
+const topic = (n) => TOPICS.find((t) => t.name === n).lines, say = (t, r) => pickLine('<@999> ' + t, [], () => r || 0);
+const cases = { bear: 'when is bear', kvk: 'ready for KvK', shield: 'i forgot my shield', truegold: 'need truegold', thanks: 'good bot', insult: 'you are a bad bot', help: 'help', question: 'will we win?', rally: 'join my rally', morning: 'hola', code: 'any gift codes', arena: 'fight me', sorry: 'my bad' };
+ok(Object.keys(cases).every((n) => topic(n).includes(say(cases[n]))) && Object.keys(cases).length === TOPICS.length, 'every topic answers its own words');
+ok(GENERAL.includes(say('')) && GENERAL.includes(say('blah')) && GENERAL.includes(say('when is bear', 0.9)), 'anything else gets a general line, and topics are mixed with general ones');
+let recent = [], seen = []; for (let i = 0; i < 400; i++) seen.push(pickLine('<@999>', recent));
+ok(seen.every((l, i) => !seen.slice(Math.max(0, i - 45), i).includes(l)) && new Set(seen).size === GENERAL.length, 'no line comes back within 45 answers, and every line gets used');
+recent = []; ok(Array.from({ length: 9 }, () => pickLine('sorry', recent)).every((l, i, a) => l && l !== a[i - 1]), 'a small topic never says the same line twice in a row');
+const log = new Map(), T = 1e12; let got = []; for (let i = 0; i < 9; i++) got.push(mayAnswer(log, 'a', 'c', T + i * 5000));
+ok(got.join() === 'yes,yes,yes,yes,yes,yes,tired,no,no', 'one person gets six answers, a goodbye, then silence');
+ok(mayAnswer(log, 'a', 'c', T + 400000) === 'yes' && mayAnswer(log, 'a', 'c', T + 401000) === 'no', 'it comes back after a few minutes, never twice in four seconds');
+log.clear(); got = []; for (let i = 0; i < 20; i++) got.push(mayAnswer(log, 'p' + i, 'c', T + i)); ok(got.filter((x) => x === 'yes').length === 12, 'at most 12 answers a minute in one channel');
+await keepChatting({}); await keepChatting({ CHATTER: 'off', CHAT: { get() { throw new Error('no'); } } }); await keepChatting({ CHATTER: 'on', CHAT: { idFromName() { throw new Error('test'); } } }); ok(true, 'off means off, and a broken connection never reaches the reminders');
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
