@@ -1,7 +1,8 @@
 /* Kingdom 174 Bot (KvK Signup's Discord bot; Cloudflare Worker).
    - Slash commands arrive as HTTP posts from Discord (no always-on process).
    - A timer (cron) posts a reminder before each published slot.
-   - Reads the same Firebase data as the web page, signed in as an anonymous reader. It never writes to Firebase.
+   - Reads the same Firebase data as the web page, signed in as an anonymous reader. It writes only
+     one thing there: who is an officer of kingdom 174 (officer.js).
    - Translate, Post translation, /language and /say live in translate.js.
    - New gift codes are announced by codes.js.
    - /event and its reminders live in events.js.
@@ -16,6 +17,7 @@ import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './eve
 import { CALC_COMMANDS, handleCalc } from './calc.js';
 import { withSite } from './sitelink.js';
 import { KINGDOM_COMMANDS, handleKingdom, kingdomJson, prepDay, runDaily } from './kingdom.js';
+import { checkOfficers, claim, officerLink, officersDue, setRoles } from './officer.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -35,6 +37,9 @@ export const COMMANDS = [{
     { type: 1, name: 'missing', description: 'List members with no signup for a prep day',
       options: [{ type: 4, name: 'day', description: 'Prep day 1 to 5 (default: today)', required: false, min_value: 1, max_value: 5 }] },
     { type: 1, name: 'roster', description: 'Show the kingdom roster: TC level, troop tier, rally leads' },
+    { type: 1, name: 'officer', description: 'R4 and R5: get a private link that makes your device an officer on the signup page' },
+    { type: 1, name: 'officer-roles', description: 'Officers: pick which Discord roles can use /kvk officer',
+      options: [{ type: 8, name: 'role', description: 'For example R4', required: true }, { type: 8, name: 'second-role', description: 'For example R5', required: false }] },
     { type: 1, name: 'setup', description: 'Officers: link this server to a kingdom and choose the reminder channel',
       options: [
         { type: 3, name: 'kingdom', description: 'Kingdom number or code used on the signup page', required: true },
@@ -68,7 +73,7 @@ function fit(lines, max) {
 const reply = (content, ephemeral) => ({ type: 4, data: Object.assign(content.length > 1900 ? { embeds: [{ description: content.slice(0, 4096) }] } : { content: content }, { flags: ephemeral ? EPHEMERAL : 0, allowed_mentions: { parse: [] } }) });
 const LONG = 3900;
 
-// ---------- Firebase (read only) ----------
+// ---------- Firebase ----------
 async function fbToken(env) {
   const now = Date.now();
   let a = await env.KV.get('fbauth', 'json');
@@ -79,6 +84,8 @@ async function fbToken(env) {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.refresh) });
     j = await r.json();
+    // Only a sign-in that Firebase says is gone gets replaced: a new one could no longer change officers (its id is in the rules).
+    if (!r.ok && !/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(JSON.stringify(j))) throw new Error('Firebase sign-in failed');
     if (r.ok && j.id_token) a = { idToken: j.id_token, refresh: j.refresh_token, exp: now + Number(j.expires_in) * 1000 };
     else a = null;
   }
@@ -98,6 +105,11 @@ async function fbGet(env, code, path) {
   if (!r.ok) throw new Error('Firebase read failed (' + r.status + ')');
   return r.json();
 }
+async function fbPut(env, code, path, value) {
+  const r = await fetch(env.FIREBASE_DB_URL + '/k/' + encodeURIComponent(code) + '/' + path + '.json?auth=' + await fbToken(env), { method: 'PUT', body: JSON.stringify(value) });
+  if (r.body) await r.body.cancel(); return r.ok;
+}
+const db = (env) => ({ get: (k, p) => fbGet(env, k, p), put: (k, p, v) => fbPut(env, k, p, v) });
 async function load(env, code, paths) {
   const vals = await Promise.all(paths.map((p) => fbGet(env, code, p)));
   const out = {}; paths.forEach((p, i) => { out[p] = vals[i]; });
@@ -127,6 +139,7 @@ export async function handleCommand(env, it, now) {
   const guilds = await getGuilds(env), g = guilds[it.guild_id];
   const user = (it.member && it.member.user) || it.user || {};
 
+  if (sub.name === 'officer-roles') { let ok = false; try { ok = !!(BigInt((it.member && it.member.permissions) || '0') & MANAGE_GUILD); } catch (e) { /* none */ } return setRoles(env, it, guilds, opts, ok); }
   if (sub.name === 'setup') {
     let perms = 0n; try { perms = BigInt((it.member && it.member.permissions) || '0'); } catch (e) { /* none */ }
     if (!(perms & MANAGE_GUILD)) return reply('Only people with the Manage Server permission can run setup.', true);
@@ -134,12 +147,13 @@ export async function handleCommand(env, it, now) {
     if (code.length < 3) return reply('The kingdom code needs at least 3 letters or numbers.', true);
     const owner = await fbGet(env, code, 'owner');
     if (!owner) return reply('Nobody has set up kingdom `' + code + '` on the signup page yet. Open ' + env.SITE_URL + '?k=' + code + ' and tap Set up first.', true);
-    guilds[it.guild_id] = { k: code, channel: String(opts.channel), remind: opts.reminders !== false };
+    guilds[it.guild_id] = Object.assign({ k: code, channel: String(opts.channel), remind: opts.reminders !== false }, g && g.officers ? { officers: g.officers } : {});
     await env.KV.put('guilds', JSON.stringify(guilds));
     return reply('This server now uses kingdom `' + code + '`. Slot reminders ' + (opts.reminders === false ? 'are off.' : 'will post in <#' + opts.channel + '>. Make sure I can send messages there.') +
       '\nIf an officer has "Post a Discord reminder" ticked on the signup page, untick it, or each reminder will post twice.', true);
   }
   if (!g) return reply('This server is not linked to a kingdom yet. Someone with Manage Server should run `/kvk setup`.', true);
+  if (sub.name === 'officer') return officerLink(env, it, g, now);
   const link = env.SITE_URL + '?k=' + g.k;
   if (sub.name === 'link') return reply('Sign up for castle positions and rallies here: ' + link, false);
 
@@ -277,6 +291,7 @@ export default {
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS) });
       return new Response(r.ok ? 'Commands registered. They can take a minute to show up in Discord.' + (told ? '' : ' The profile description was not saved.') : 'Discord refused the command list (' + r.status + '). Check the app id and bot token.', { status: r.ok ? 200 : 502 });
     }
+    if (url.pathname === '/officer' && /^(POST|OPTIONS)$/.test(request.method)) return claim(env, request, await getGuilds(env), db(env), Date.now());
     if (request.method !== 'POST') return new Response('Not found', { status: 404 });
     const body = await request.text();
     if (!(await verify(env, request, body))) return new Response('Bad request signature', { status: 401 });
@@ -314,6 +329,7 @@ export default {
     ctx.waitUntil(runEvents(env, now));
     ctx.waitUntil(keepChatting(env));
     if (prepDay(now)) ctx.waitUntil(getGuilds(env).then((g) => runDaily(env, g, now)).catch((e) => console.log('daily: ' + (e && e.message || e))));
+    if (officersDue(now)) ctx.waitUntil(getGuilds(env).then((g) => checkOfficers(env, g, db(env), now)).catch((e) => console.log('officer check: ' + (e && e.message || e))));
     if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
   }
 };

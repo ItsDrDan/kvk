@@ -1,0 +1,36 @@
+// Run: node test/test-officer.js   Discord and Firebase are made up here: nothing real is read or changed.
+import fs from 'node:fs'; import worker, { handleCommand } from '../src/index.js'; import { Chat } from '../src/chat.js'; import { checkOfficers, officersDue } from '../src/officer.js';
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok: ' : 'FAIL: ') + m); };
+const HOME = '100', BOT = JSON.parse(fs.readFileSync(new URL('../../firebase-rules.json', import.meta.url), 'utf8')).rules.k.$k.officers.$uid['.write'];
+ok(/\$k === '174' && auth\.uid === '\w{20,40}'/.test(BOT), 'the rule lets one sign-in change officers of kingdom 174 only');
+const M = new Map([['guilds', JSON.stringify({ 100: { k: '174', channel: '5', remind: true }, 200: { k: '174', channel: '6' } })]]), KV = { get: async (k, t) => (M.has(k) ? (t ? JSON.parse(M.get(k)) : M.get(k)) : null), put: async (k, v) => { M.set(k, v); }, delete: async (k) => { M.delete(k); } };
+const D = new Map(), storage = { get: async (k) => D.get(k), put: async (k, v) => { D.set(k, v); }, delete: async (k) => D.delete(k), list: async ({ prefix }) => new Map([...D].filter(([k]) => k.startsWith(prefix))) }, chat = new Chat({ storage }, {});
+const env = { KV, HOME_GUILD: HOME, SITE_URL: 'https://site.example/signup/', DISCORD_TOKEN: 'T', FIREBASE_API_KEY: 'k', FIREBASE_DB_URL: 'https://fb.example', CHAT: { idFromName: () => 1, get: () => ({ fetch: (u, o) => chat.fetch(new Request(u, o)) }) } };
+const people = { u1: ['R4'], u2: ['XXX'], u3: ['R5'] }, tree = { owner: 'boss', members: { dev1: { name: 'A' }, dev2: { name: 'B' }, boss: { name: 'C' }, byhand: { name: 'D' } }, officers: { byhand: true } }; let discord = 200, rules = true, writes = 0;
+globalThis.fetch = async (u, o = {}) => { u = String(u); const J = (x, s = 200) => new Response(JSON.stringify(x), { status: s });
+  if (/accounts:signUp/.test(u)) return J({ idToken: 'bot', refreshToken: 'r', expiresIn: '3600' });
+  if (/accounts:lookup/.test(u)) { const t = JSON.parse(o.body).idToken; return t.startsWith('tok-') ? J({ users: [{ localId: t.slice(4) }] }) : J({ error: {} }, 400); }
+  const m = u.match(/guilds\/100\/members\/(\w+)$/); if (m) return discord !== 200 ? J({}, discord) : people[m[1]] ? J({ roles: people[m[1]] }) : J({}, 404);
+  const f = u.match(/^https:\/\/fb\.example\/k\/174\/(.+)\.json/); if (f) { const p = f[1].split('/'); if (o.method === 'PUT') { if (!rules) return J({}, 401); writes++; const v = JSON.parse(o.body); if (v === null) delete tree[p[0]][p[1]]; else tree[p[0]][p[1]] = v; return J(v); } const v = p.reduce((a, k) => (a == null ? null : a[k]), tree); return J(v === undefined ? null : v); }
+  throw new Error('unexpected ' + u); };
+const it = (name, user, r, o) => Object.assign({ type: 2, guild_id: HOME, data: { name: 'kvk', options: [{ name, options: [] }] }, member: { roles: r, permissions: '0', user: { id: user } } }, o), T = Date.now(), text = (r) => r.data.content;
+const run = async (user, r, o, now) => text(await handleCommand(env, it('officer', user, r, o), now || T)), codeOf = (t) => (t.match(/#officer=([\w-]{22})>/) || [])[1];
+const send = async (code, token) => { const r = await worker.fetch(new Request('https://bot.example/officer', { method: 'POST', body: JSON.stringify({ code, token }) }), env); return r.status + ' ' + ((await r.json()).why || 'ok'); };
+ok(/officer-roles/.test(await run('u1', ['R4'])), 'nothing works before the roles are picked');
+const pick = (perm, g, a) => handleCommand(env, { type: 2, guild_id: g, data: { name: 'kvk', options: [{ name: 'officer-roles', options: a.map((v, i) => ({ name: i ? 'second-role' : 'role', value: v })) }] }, member: { permissions: perm, roles: [], user: { id: 'x' } } }, T);
+ok(/Only people with the Manage Server/.test(text(await pick('0', HOME, ['XXX']))) && /only works in the Kingdom 174/.test(text(await pick('32', '200', ['XXX']))) && /everyone an officer/.test(text(await pick('32', HOME, [HOME]))), 'roles: not without Manage Server, not from another server, never everyone');
+ok(/<@&R4> or <@&R5>/.test(text(await pick('32', HOME, ['R4', 'R5']))) && !/200.*officers/.test(M.get('guilds').split('"200"')[1]), 'Manage Server picks R4 and R5');
+ok(/This is for/.test(await run('u2', ['XXX'])) && /only works/.test(await run('u1', ['R4'], { guild_id: '200' })) && !D.size, 'no link without the role or from another server');
+let c = codeOf(await run('u1', ['R4'])); ok(!!c && c !== codeOf(await run('u1', ['R4'])), 'an R4 gets a new secret link each time'); ok(await send(c, 'tok-dev1') === '410 old', 'the older link stops working');
+c = codeOf(await run('u1', ['R4'])); ok(await send(c, 'fake') === '401 bad' && await send('x', 'tok-dev1') === '400 bad' && await send('A'.repeat(22), 'tok-dev1') === '410 old', 'a made-up device or code is refused');
+ok(await send(c, 'tok-dev9') === '409 name', 'a device with no saved name must save one first'); discord = 500; ok(await send(c, 'tok-dev1') === '502 busy' && !tree.officers.dev1, 'nobody gets in while Discord is down'); discord = 200;
+people.u1 = ['XXX']; ok(await send(c, 'tok-dev1') === '403 role', 'the role is checked again when the link is used'); people.u1 = ['R4'];
+const both = await Promise.all([send(c, 'tok-dev1'), send(c, 'tok-dev2')]); ok(both.sort().join() === '200 ok,410 old' && Object.keys(tree.officers).length === 2, 'two devices at once: only one gets in'); ok(await send(c, 'tok-dev2') === '410 old', 'the link works once');
+c = codeOf(await run('u1', ['R4'], {}, T - 11 * 60000)); ok(await send(c, 'tok-dev2') === '410 old', 'a link older than 10 minutes is dead');
+rules = false; c = codeOf(await run('u3', ['R5'])); ok(await send(c, 'tok-dev2') === '502 busy' && [...D.keys()].filter((k) => k.startsWith('officer:')).length === 1, 'without the new Firebase rule it says so and leaves nothing behind'); rules = true;
+c = codeOf(await run('u3', ['R5'])); const w = writes; ok(await send(c, 'tok-boss') === '200 ok' && writes === w, 'the lead officer needs nothing');
+const DB = { get: async () => null, put: async (k, p, v) => { const id = p.split('/')[1]; if (v === null) delete tree.officers[id]; return true; } }, G = () => JSON.parse(M.get('guilds')), first = Object.keys(tree.officers).find((x) => x !== 'byhand');
+ok(!(await checkOfficers(env, G(), DB, T)).length && tree.officers[first], 'the hourly check keeps people with the role'); people.u1 = []; discord = 503; ok(!(await checkOfficers(env, G(), DB, T)).length, 'and changes nothing while Discord is down'); discord = 200;
+ok((await checkOfficers(env, G(), DB, T)).join() === first && Object.keys(tree.officers).join() === 'byhand' && ![...D.keys()].some((k) => k.startsWith('officer:')), 'whoever loses the role loses access; an officer made by hand stays');
+const pre = await worker.fetch(new Request('https://bot.example/officer', { method: 'OPTIONS' }), env); ok(pre.status === 204 && pre.headers.get('Access-Control-Allow-Origin') === 'https://site.example', 'only the website can ask from a browser'); ok([...Array(120)].filter((_, i) => officersDue(T + i * 60000)).length === 2, 'the check runs once an hour');
+console.log(fails ? fails + ' FAILED' : 'All passed'); process.exit(fails ? 1 : 0);

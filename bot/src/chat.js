@@ -6,6 +6,7 @@
    Turn it off: set CHATTER = "off" in wrangler.toml and deploy. The lines are in lines.js. */
 import { GENERAL, TOPICS, TIRED } from './lines.js';
 import { presence } from './profile.js';
+import { desk } from './officer.js';
 
 const GATEWAY = 'https://gateway.discord.gg', GUILD_MESSAGES = 512;
 const FATAL = [4004, 4010, 4011, 4012, 4013, 4014];   // wrong token or settings: trying again cannot help
@@ -42,7 +43,9 @@ export function mayAnswer(log, person, channel, now) {
 export class Chat {
   constructor(state, env) { this.state = state; this.env = env; this.ws = null; this.busy = false; this.fatal = 0; this.fails = 0; this.session = null; this.seq = null; this.url = null; this.recent = []; this.log = new Map(); this.heard = 0; }
 
-  async fetch() {   // the one-minute check
+  async fetch(request) {   // officer codes (officer.js), or the one-minute check
+    const op = request && request.url && request.url.match(/\/officer\/(\w+)$/);
+    if (op) return new Response(JSON.stringify(await desk(this.state.storage, op[1], await request.json())));
     if (this.ws && Date.now() - this.heard > 100000) this.drop('no heartbeat answer');
     if (!this.ws) await this.connect();
     return new Response(JSON.stringify({ connected: !!this.ws, ready: !!this.session, fatal: this.fatal }));

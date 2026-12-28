@@ -13,6 +13,7 @@
           ".read": "auth != null",
           ".write": "auth != null && root.child('k').child($k).child('owner').val() === auth.uid",
           "$uid": {
+            ".write": "auth != null && $k === '174' && auth.uid === 'RZlwJdeipieDHqt5U1hxjxXh4FU2'",
             ".validate": "newData.isBoolean()"
           }
         },

@@ -22,6 +22,8 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/kvk signups day:` | who asked for positions, in rank order | everyone |
 | `/kvk missing day:` | members on the page with no signup that day | everyone |
 | `/kvk roster` | TC level, troop tier, rally capacity and march size | everyone |
+| `/kvk officer` | a private link, good once for 10 minutes, that makes that phone or computer an officer (needs one of the officer roles, home server only) | only you |
+| `/kvk officer-roles role: second-role:` | pick which Discord roles count (needs Manage Server, home server only) | only you |
 | `/kvk setup kingdom: channel: reminders:` | link the server to a kingdom and pick the reminder channel (needs Manage Server) | only you |
 
 | `/kingdom show` | what the officers' texts on the website's Kingdom page say now | only you |
@@ -101,6 +103,7 @@ On the signup page's Officers tab, untick "Post a Discord reminder before each s
 
 ## The kingdom page, the daily post, and the bot's profile
 
+- `src/officer.js`: officers by Discord role. The sign-up page posts the link's code and its Firebase sign-in to `/officer`; the bot checks the role again and writes `officers/<device>`. Once an hour it removes the devices of people who lost the role; officers added by hand are never touched. **The rule in `firebase-rules.json` names the bot's own Firebase sign-in, kept in KV as `fbauth`: if that key is ever deleted, the bot gets a new id and the rule must be changed.**
 - `src/kingdom.js`: the texts officers write with `/kingdom edit` are kept in KV and served at `/kingdom.json`, which the website's Kingdom page reads. Anyone can read them. The daily post is off until an officer turns it on, and goes out once at the start of each prep day.
 - `src/profile.js`: the description on the bot's profile and the status under its name, both with the website's address. The description is sent when you open `/register`; the status is sent each time the bot logs in (after a deploy). The status needs `CHATTER = "on"`.
 
