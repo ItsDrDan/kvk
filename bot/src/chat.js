@@ -5,6 +5,7 @@
    Discord only sends this bot the text of messages that tag it; other messages arrive without text and are dropped. Nothing is stored.
    Turn it off: set CHATTER = "off" in wrangler.toml and deploy. The lines are in lines.js. */
 import { GENERAL, TOPICS, TIRED } from './lines.js';
+import { presence } from './profile.js';
 
 const GATEWAY = 'https://gateway.discord.gg', GUILD_MESSAGES = 512;
 const FATAL = [4004, 4010, 4011, 4012, 4013, 4014];   // wrong token or settings: trying again cannot help
@@ -85,7 +86,7 @@ export class Chat {
       this.first = setTimeout(() => { beat(); this.beat = setInterval(beat, every); }, every * Math.random());
       if (this.session) return send(6, { token: this.env.DISCORD_TOKEN, session_id: this.session, seq: this.seq });
       this.seq = null;
-      return send(2, { token: this.env.DISCORD_TOKEN, intents: GUILD_MESSAGES, properties: { os: 'linux', browser: 'kingdom174', device: 'kingdom174' } });
+      return send(2, { token: this.env.DISCORD_TOKEN, intents: GUILD_MESSAGES, presence: presence(this.env), properties: { os: 'linux', browser: 'kingdom174', device: 'kingdom174' } });
     }
     if (p.op !== 0) return;
     if (p.t === 'READY') { this.session = p.d.session_id; this.url = p.d.resume_gateway_url; this.fails = 0; console.log('chat: ready'); }

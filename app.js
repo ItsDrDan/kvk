@@ -52,7 +52,13 @@
     if (m < 1440) return 'in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
     return 'in ' + Math.floor(m / 1440) + ' d ' + Math.floor((m % 1440) / 60) + ' h';
   }
-  function shareLink() { return location.origin + location.pathname + '?k=' + encodeURIComponent(code); }
+  // Kingdom 174 signs up on its own website since December 2026. Its officers, and anyone whose details are saved here, can still use this page.
+  var MOVED = { '174': 'https://kingdom174.kvk-signup-bot.workers.dev/signup/' };
+  function moveOn() {
+    if (MOVED[code] && store.live && S.owner !== undefined && ['officers', 'members'].every(function (k) { return ui['got_' + k]; }) && !isOfficer() && !S.members[me]) { ui.moved = true; location.replace(MOVED[code]); }
+    return ui.moved;
+  }
+  function shareLink() { return MOVED[code] || location.origin + location.pathname + '?k=' + encodeURIComponent(code); }
   function save(path, val) {
     return store.set(path, val === null ? null : clone(val)).catch(function (e) {
       toast('Could not save. ' + (e && e.code === 'PERMISSION_DENIED' ? 'You do not have permission for that.' : 'Check your connection and try again.'));
@@ -70,7 +76,7 @@
       me = u;
       var keys = ['owner', 'officers', 'settings', 'members', 'signups', 'assign', 'pins', 'sent'];
       keys.forEach(function (k) {
-        store.watch(k, function (v) { S[k] = k === 'owner' ? v : (k === 'settings' ? v : (v || {})); afterData(); });
+        store.watch(k, function (v) { S[k] = k === 'owner' ? v : (k === 'settings' ? v : (v || {})); ui['got_' + k] = true; if (!moveOn()) afterData(); });
       });
       store.watch('rally/pool', function (v) { S.pool = v || {}; afterData(); });
       store.watch('rally/teams', function (v) { S.teams = v || {}; afterData(); });

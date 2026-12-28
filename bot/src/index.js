@@ -7,6 +7,7 @@
    - /event and its reminders live in events.js.
    - The calculators (/calc, /gear, /charms, /pets, /herogear) live in calc.js, with their numbers in gear.js and calcdata.js.
      sitelink.js adds the button that opens the same numbers on the Kingdom 174 website.
+   - /kingdom (the website's kingdom page and the daily KvK prep post) lives in kingdom.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
@@ -14,6 +15,7 @@ import { Chat, keepChatting } from './chat.js';
 import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './events.js';
 import { CALC_COMMANDS, handleCalc } from './calc.js';
 import { withSite } from './sitelink.js';
+import { KINGDOM_COMMANDS, handleKingdom, kingdomJson, prepDay, runDaily } from './kingdom.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -40,7 +42,7 @@ export const COMMANDS = [{
         { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
       ] }
   ]
-}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...TRANSLATE_COMMANDS];
+}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...KINGDOM_COMMANDS, ...TRANSLATE_COMMANDS];
 
 // ---------- small helpers ----------
 const pad = (x) => (x < 10 ? '0' : '') + x;
@@ -261,16 +263,19 @@ async function verify(env, request, body) {
 }
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
 
+import { saveAbout } from './profile.js';
 export { Chat };   // answers when someone tags the bot (chat.js)
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response('Kingdom 174 Bot is running.');
-    // Registers the fixed command list above. Safe to open more than once: it always sends the same list.
+    if (request.method === 'GET' && url.pathname === '/kingdom.json') return kingdomJson(env);
+    // Registers the fixed command list above and the description on the bot's profile. Safe to open more than once: it always sends the same list.
     if (request.method === 'GET' && url.pathname === '/register') {
+      const told = await saveAbout(env);
       const r = await fetch('https://discord.com/api/v10/applications/' + env.DISCORD_APP_ID + '/commands', {
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS) });
-      return new Response(r.ok ? 'Commands registered. They can take a minute to show up in Discord.' : 'Discord refused the command list (' + r.status + '). Check the app id and bot token.', { status: r.ok ? 200 : 502 });
+      return new Response(r.ok ? 'Commands registered. They can take a minute to show up in Discord.' + (told ? '' : ' The profile description was not saved.') : 'Discord refused the command list (' + r.status + '). Check the app id and bot token.', { status: r.ok ? 200 : 502 });
     }
     if (request.method !== 'POST') return new Response('Not found', { status: 404 });
     const body = await request.text();
@@ -283,6 +288,10 @@ export default {
     }
     if ((it.type === 2 && it.data && CALC_COMMANDS.some((c) => c.name === it.data.name)) || ((it.type === 3 || it.type === 5) && it.data && /^c:/.test(String(it.data.custom_id || '')))) {
       try { return json(withSite(it, handleCalc(it), env.PLANNER_URL) || reply('I do not know that button. Run `/calc` again.', true)); }
+      catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
+    }
+    if ((it.type === 2 && it.data && it.data.name === 'kingdom') || (it.type === 5 && it.data && /^k:save:/.test(String(it.data.custom_id || '')))) {
+      try { return json(await handleKingdom(env, it)); }
       catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
     }
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
@@ -304,6 +313,7 @@ export default {
     ctx.waitUntil(runReminders(env, now));
     ctx.waitUntil(runEvents(env, now));
     ctx.waitUntil(keepChatting(env));
+    if (prepDay(now)) ctx.waitUntil(getGuilds(env).then((g) => runDaily(env, g, now)).catch((e) => console.log('daily: ' + (e && e.message || e))));
     if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
   }
 };

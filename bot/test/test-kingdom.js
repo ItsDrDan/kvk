@@ -1,0 +1,28 @@
+// Run: node test/test-kingdom.js   (pretend Discord and storage; nothing is posted)
+import { COMMANDS } from '../src/index.js'; import worker from '../src/index.js';
+import { PREP, dailyPost, handleKingdom, prepDay, runDaily } from '../src/kingdom.js';
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok: ' : 'FAIL: ') + m); };
+const kv = () => { const m = new Map(); return { m, get: async (k, t) => (m.has(k) ? (t === 'json' ? JSON.parse(m.get(k)) : m.get(k)) : null), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } }; };
+let posts = [], answer = 200; globalThis.fetch = async (u, o) => { if (answer === 'down') throw new Error('network'); posts.push({ u: String(u), b: JSON.parse(o.body) }); return new Response('{}', { status: answer }); };
+const env = { KV: kv(), HOME_GUILD: 'H', PLANNER_URL: 'https://s.test/', DISCORD_TOKEN: 'T' }, T = Date.UTC(2026, 11, 28), D = 86400000;
+const cmd = (name, opts, perm, gid) => ({ type: 2, guild_id: gid || 'H', channel_id: '9', member: { permissions: perm || '32' }, data: { name: 'kingdom', options: [{ name, options: opts || [] }] } });
+const send = (id, value, perm, gid) => ({ type: 5, guild_id: gid || 'H', member: { permissions: perm || '32' }, data: { custom_id: 'k:save:' + id, components: [{ type: 18, component: { custom_id: 'text', value } }] } }), feed = async () => (await (await worker.fetch(new Request('https://b.test/kingdom.json'), env)).json()).sections;
+ok(COMMANDS.length <= 100 && COMMANDS.some((c) => c.name === 'kingdom') && JSON.stringify(COMMANDS.find((c) => c.name === 'kingdom')).match(/"description":"([^"]*)"/g).every((x) => x.length <= 116), 'the command is in the list and its texts fit');
+let r = await handleKingdom(env, cmd('edit', [{ value: 'rules' }]), T); ok(r.type === 9 && r.data.title.length <= 45 && r.data.components[0].description.length <= 100 && r.data.components[0].label.length <= 45, 'edit opens a form that fits Discord\'s limits');
+await handleKingdom(env, send('rules', ' Be kind.\r\nNo tile hits. '), T); let f = await feed(); ok(f.length === 1 && f[0].text === 'Be kind.\nNo tile hits.' && f[0].title === 'Kingdom rules', 'a saved text is in the feed');
+r = await handleKingdom(env, cmd('edit', [{ value: 'rules' }]), T); ok(r.data.components[0].component.value === 'Be kind.\nNo tile hits.', 'the form opens with the text that is there');
+r = await handleKingdom(env, send('rules', 'hacked', '2048'), T); ok(/Only people/.test(r.data.content) && (await feed())[0].text !== 'hacked', 'members cannot save, even with a made-up form');
+r = await handleKingdom(env, send('rules', 'hacked', '32', 'X'), T); ok(/only change it from/.test(r.data.content) && (await feed())[0].text !== 'hacked', 'another server cannot change it');
+ok(/do not know/.test((await handleKingdom(env, send('__proto__', 'x'), T)).data.content), 'unknown section');
+ok(/Be kind/.test((await handleKingdom(env, cmd('show', [], '0'), T)).data.content), 'everyone can use show');
+await handleKingdom(env, send('news', 'x'.repeat(5000)), T); ok((await feed())[0].text.length === 1500, 'long text is cut'); await handleKingdom(env, send('news', ' '), T); ok((await feed()).length === 1, 'empty text removes the section');
+ok(prepDay(T - 1) === null && prepDay(T).day === 1 && prepDay(T + 5 * D - 1).day === 5 && prepDay(T + 5 * D) === null && prepDay(T + 28 * D).day === 1 && prepDay(T + 28 * D + 1).at === T + 28 * D, 'prep days: this KvK and the next');
+const G = { H: {}, X: {} }; ok((await runDaily(env, G, T)).length === 0, 'off until an officer turns it on');
+ok(/Only people/.test((await handleKingdom(env, cmd('daily', [{ value: true }], '2048'), T)).data.content), 'members cannot turn it on');
+await handleKingdom(env, cmd('daily', [{ value: true }]), T); for (let m = -3; m < 1440; m++) await runDaily(env, G, T + m * 60000);
+ok(posts.length === 1 && /channels\/9\//.test(posts[0].u) && /Day 1/.test(posts[0].b.content) && posts[0].b.allowed_mentions.parse.length === 0, 'one post a day, no pings');
+answer = 500; posts = []; await runDaily(env, G, T + D); answer = 200; await runDaily(env, G, T + D + 5 * 60000); await runDaily(env, G, T + D + 10 * 60000); ok(posts.length === 2 && /Day 2/.test(posts[1].b.content), 'if Discord refuses, it tries again, then stops');
+answer = 'down'; await runDaily(env, G, T + 2 * D); answer = 200; posts = []; await runDaily(env, G, T + 2 * D + 300000); ok(posts.length === 0, 'no answer: no risk of a double post');
+await handleKingdom(env, cmd('daily', [{ value: false }]), T); await runDaily(env, G, T + 3 * D); ok(posts.length === 0, 'off means off');
+ok(PREP.every((_, k) => { const p = dailyPost(k + 1, T, 'https://s.test/'); return p.content.length < 1900 && p.components[0].components[0].url === 'https://s.test/my-plan/'; }), 'every day\'s post fits');
+console.log(fails ? fails + ' FAILED' : 'All passed'); process.exit(fails ? 1 : 0);

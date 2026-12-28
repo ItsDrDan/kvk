@@ -24,6 +24,9 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/kvk roster` | TC level, troop tier, rally capacity and march size | everyone |
 | `/kvk setup kingdom: channel: reminders:` | link the server to a kingdom and pick the reminder channel (needs Manage Server) | only you |
 
+| `/kingdom show` | what the officers' texts on the website's Kingdom page say now | only you |
+| `/kingdom edit section:` | a form to change one of them: news, castle buffs, rules, good to know (needs Manage Server, only in the Kingdom 174 server) | only you |
+| `/kingdom daily on:` | posts in this channel at the start of each KvK prep day what to use and what to save (needs Manage Server) | only you |
 | Translate (press and hold or right-click a message → Apps) | that message in your language: your `/language` choice, or else your Discord app language | only you |
 | Post translation (same menu) | pick a language, and the message is posted in it with a link to the original | everyone |
 | `/language language:` | pick the language Translate gives you, or Automatic | only you |
@@ -96,6 +99,11 @@ Run the commands from this `bot` folder.
 
 On the signup page's Officers tab, untick "Post a Discord reminder before each slot" once the bot is running, or reminders post twice.
 
+## The kingdom page, the daily post, and the bot's profile
+
+- `src/kingdom.js`: the texts officers write with `/kingdom edit` are kept in KV and served at `/kingdom.json`, which the website's Kingdom page reads. Anyone can read them. The daily post is off until an officer turns it on, and goes out once at the start of each prep day.
+- `src/profile.js`: the description on the bot's profile and the status under its name, both with the website's address. The description is sent when you open `/register`; the status is sent each time the bot logs in (after a deploy). The status needs `CHATTER = "on"`.
+
 ## Test
 
 ```bash
@@ -119,6 +127,12 @@ node test/test-calc.js
 ```
 ```bash
 node test/test-sitelink.js
+```
+```bash
+node test/test-kingdom.js
+```
+```bash
+node test/test-profile.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
