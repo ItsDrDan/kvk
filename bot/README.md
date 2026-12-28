@@ -4,6 +4,14 @@ Its name in Discord is **Kingdom 174 Bot**.
 
 Slash commands and automatic slot reminders for the signup page. It runs as a Cloudflare Worker on the free plan: Discord sends each command to it over HTTPS, and a timer checks every minute for slots that start soon. The translation commands use Cloudflare Workers AI and see only the message someone picks or types; translated text is not stored. The bot only reads the signup data. It never writes to Firebase.
 
+## When you add or change a feature
+
+Update the players' guide too, every time. It is the page "How to use the Kingdom 174 bot" on the Kingdom 174 website.
+
+1. Edit `src/botguide.js` in the website folder (`github/k174`): add or change the command and set `UPDATED` to today.
+2. Run `node tools/test-botguide.js` there. It fails if the bot has a command that the guide does not, or the other way round.
+3. Update the table below, then build and deploy the website.
+
 ## Commands
 
 | Command | What it does | Who sees the reply |
