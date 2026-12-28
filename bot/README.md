@@ -64,6 +64,7 @@ The file is public, so it holds codes and dates only, never player IDs or names.
 
 1. Fill in the short pop-up form. The private answer shows the cost, the gain, and the KvK points with the best prep day to spend on.
 2. **Add my materials** shows what is short and how far the materials go. **Change numbers** reopens the form filled in. **Show everyone** posts the answer in the channel (only for people who can post there).
+3. **Open on the website** opens the same calculator on the Kingdom 174 website with the numbers filled in, so players can save them and plan further (`src/sitelink.js`; the address is `PLANNER_URL` in `wrangler.toml`).
 
 Officers (Manage Server or Manage Events) can run `/calc post:True` to leave the menu in a channel. Nothing is stored: the numbers travel inside the buttons. To add a calculator, add an entry to `CALCS` in `src/calc.js`. Costs are fan-site numbers (December 2026) in `src/calcdata.js` and `src/gear.js`.
 
@@ -115,6 +116,9 @@ node test/test-gear.js
 ```
 ```bash
 node test/test-calc.js
+```
+```bash
+node test/test-sitelink.js
 ```
 
 `LIVE=1 node test/test-bot.js` also reads the real `mock1` kingdom (read-only) and prints the replies.
