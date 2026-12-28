@@ -53,7 +53,7 @@
     return 'in ' + Math.floor(m / 1440) + ' d ' + Math.floor((m % 1440) / 60) + ' h';
   }
   // Kingdom 174 signs up on its own website since December 2026. Its officers, and anyone whose details are saved here, can still use this page.
-  var MOVED = { '174': 'https://kingdom174.kvk-signup-bot.workers.dev/signup/' };
+  var MOVED = { '174': 'https://kingdom174.com/signup/' };
   function moveOn() {
     if (MOVED[code] && store.live && S.owner !== undefined && ['officers', 'members'].every(function (k) { return ui['got_' + k]; }) && !isOfficer() && !S.members[me]) { ui.moved = true; location.replace(MOVED[code]); }
     return ui.moved;
