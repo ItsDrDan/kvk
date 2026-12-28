@@ -37,7 +37,7 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/event edit event: name: date: time: repeat: before: note: ping: no-ping:` | change one; fill in only what should change, `note: none` takes the note off and `no-ping: True` stops the role ping (same permission as add) | only you |
 | `/event signup` | posts 🔔 buttons for this channel's events, so people can opt in to a ping (same permission as add) | everyone |
 | `/event remove event:` | remove one (same permission as add) | only you |
-| `/say language: text:` | posts your message with its translation | everyone |
+| `/say text:` | posts your message; add `language:` to put a translation under it | everyone |
 
 Command replies never ping anyone. KvK reminders ping members who saved a Discord user ID on the signup page.
 

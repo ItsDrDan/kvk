@@ -68,6 +68,9 @@ ok(/could not translate/.test(calls[0].body.content), 'a badly formed answer is 
 answer = new Error('4006: you have used up your daily free allocation of 10,000 neurons'); await tr('안녕');
 ok(/used up/.test(calls[0].body.content) && /<t:\d+:R>/.test(calls[0].body.content), 'the daily limit is explained with the reset time');
 
+asked = null; r = await cmd('say', { text: 'New page @everyone' });
+ok(r.type === 4 && !r.data.flags && r.data.content === 'New page @everyone' && r.data.allowed_mentions.parse.length === 0 && !asked && !calls.length, '/say with no language posts only the message, with no translation and no pings');
+r = await cmd('say', { language: 'klingon', text: 'hi' }); ok(r.data.flags === 64 && /do not know/.test(r.data.content), '/say with an unknown language tells only the sender');
 r = await cmd('say', { language: 'ko', text: 'secret plan' });
 ok(calls[0].method === 'DELETE' && calls[1].body.flags === 64 && calls[1].body.content.includes('secret plan'), 'when /say fails, the public reply is removed and only the sender is told');
 answer = 'en\n안녕 @everyone'; r = await cmd('say', { language: 'Korean', text: 'hi @everyone' });

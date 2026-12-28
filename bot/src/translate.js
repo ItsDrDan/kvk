@@ -47,9 +47,9 @@ export const TRANSLATE_COMMANDS = [
     'es-ES': 'Publicar traducción', 'es-419': 'Publicar traducción', 'pt-BR': 'Publicar tradução', fr: 'Publier la traduction', de: 'Übersetzung posten',
     it: 'Pubblica traduzione', id: 'Kirim terjemahan', ko: '번역 올리기', ja: '翻訳を投稿', 'zh-CN': '发布翻译', 'zh-TW': '發布翻譯', ru: 'Опубликовать перевод', tr: 'Çeviriyi paylaş' } },
   { name: 'language', description: 'Pick the language Translate gives you', options: [langOption('Start typing a language')] },
-  { name: 'say', description: 'Post a message in your language and another one', options: [
-    langOption('Language to translate into'),
-    { type: 3, name: 'text', description: 'Your message', required: true, max_length: 900 }] }
+  { name: 'say', description: 'Have the bot post your message', options: [
+    { type: 3, name: 'text', description: 'Your message', required: true, max_length: 900 },
+    { ...langOption('Only if you want a translation under it'), required: false }] }
 ];
 
 // ---------- the translation itself ----------
@@ -237,8 +237,10 @@ export async function handleTranslate(env, it, later) {
     return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → Kingdom 174 Bot → Translate.');
   }
   if (name === 'say') {
-    const to = findLang(opts.language), text = String(opts.text || '').trim();
-    if (!to) return note('I do not know that language. Run `/say` again and pick one from the list.');
+    const to = findLang(opts.language), text = String(opts.text || '').trim(), wanted = String(opts.language || '').trim();
+    // No language picked: only the message itself. Readers can translate it themselves with Translate.
+    if (text && !wanted) return { type: 4, data: body(text) };
+    if (wanted && !to) return note('I do not know that language. Run `/say` again and pick one from the list.');
     if (!text) return note('Type a message to translate.');
     later(finishSay(env, it, text, to));
     return { type: 5, data: { flags: 0 } };
