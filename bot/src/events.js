@@ -4,6 +4,7 @@
    Pings are optional: a role picked by an officer (ping:), and people who tapped a 🔔 button themselves.
    KV keys: "events" (server id → its events), "ev:<server>:<event>:<start>" (reminder already posted for that start),
    "sub:<server>:<event>:<user>" (that person opted in; one key each, so taps at the same moment cannot overwrite each other). */
+import { eventGuide, linkButton } from './guides.js';
 const MIN = 60000, DAY = 86400000, MAX_EVENTS = 25, RETRY = 5;
 const MANAGE_GUILD = 0x20n, MANAGE_EVENTS = 1n << 33n, ADMIN = 8n, VIEW = 0x400n, SEND = 0x800n, MENTION = 0x20000n;
 const PER_POST = 60, MAX_SUBS = 240, SUB_TTL = 400 * 86400;   // names per message (2,000 characters), people per event, seconds
@@ -74,14 +75,17 @@ export function parseStart(date, time, now) {
 export const reminderText = (e, at) => '⏰ **' + e.name + '** starts at ' + ts(at, 't') + ' your time (' + ts(at, 'R') + ')' + (e.note ? '\n' + e.note : '');
 
 // Who a reminder pings: the event's role first, then the people who opted in, split so every message fits.
-export function reminderPosts(e, at, users) {
+// site: the website's address, for a button to the guide that belongs to the event.
+export function reminderPosts(e, at, users, site) {
   const posts = [], people = users.slice(0, MAX_SUBS);
   for (let i = 0; i === 0 || i < people.length; i += PER_POST) {
     const some = people.slice(i, i + PER_POST), role = i === 0 && e.ping ? [e.ping] : [];
     const names = role.map((r) => '<@&' + r + '>').concat(some.map((u) => '<@' + u + '>')).join(' ');
     posts.push({ content: (i === 0 ? reminderText(e, at) + (names ? '\n' : '') : '') + (names ? '-# 🔔 ' + names : ''), allowed_mentions: { parse: [], roles: role, users: some } });
   }
-  if (every(e)[2]) posts[0].components = bells([e], () => 'Ping me next time');
+  const g = eventGuide(e.name, site), rows = every(e)[2] ? bells([e], () => 'Ping me next time') : [];
+  if (g) { if (!rows.length) rows.push({ type: 1, components: [] }); rows[0].components.push(linkButton(g)); }
+  if (rows.length) posts[0].components = rows;
   return posts;
 }
 const bells = (list, label) => {
@@ -120,6 +124,7 @@ export async function handleEventButton(env, it, now) {
   return r;
 }
 
+const withGuide = (e, site) => { const g = eventGuide(e.name, site); return g ? '\n📖 It will have a button to our website: <' + g[1] + '>' : ''; };
 const loadAll = async (env) => (await env.KV.get('events', 'json')) || {};
 const soonest = (list, now) => list.map((e) => ({ e, at: nextStart(e, now) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
 
@@ -196,7 +201,7 @@ export async function handleEvent(env, it, now) {
     await env.KV.put('events', JSON.stringify(all));
     return say('Changed **' + e.name + '**: ' + ts(at, 'F') + ' your time (' + utc(at) + '), ' + every(e)[1].toLowerCase() + '. ' +
       (posted ? 'The reminder for this start already posted in <#' + e.channel + '>, so I will not post it again.' : 'I will post in <#' + e.channel + '> ' + e.before + ' minutes before.') +
-      (posted ? '' : '\n\nThe reminder will look like this:\n' + reminderPosts(e, at, [])[0].content));
+      (posted ? '' : '\n\nThe reminder will look like this:\n' + reminderPosts(e, at, [])[0].content + withGuide(e, env.PLANNER_URL)));
   }
   if (sub.name === 'add') {
     const name = clean(o.name, 60), repeat = every({ repeat: o.repeat })[0], before = Math.min(1440, Math.max(5, Number(o.before) || 30));
@@ -218,7 +223,7 @@ export async function handleEvent(env, it, now) {
     all[gid] = keep.concat(e);
     await env.KV.put('events', JSON.stringify(all));
     return say('Added **' + name + '**: ' + ts(at, 'F') + ' your time (' + utc(at) + '), ' + every(e)[1].toLowerCase() + '. I will post in <#' + e.channel + '> ' + before + ' minutes before.' +
-      '\n\nThe reminder will look like this:\n' + reminderPosts(e, at, [])[0].content);
+      '\n\nThe reminder will look like this:\n' + reminderPosts(e, at, [])[0].content + withGuide(e, env.PLANNER_URL));
   }
   return say('I do not know that command.');
 }
@@ -237,7 +242,7 @@ export async function runEvents(env, now) {
       let users = []; try { users = await subscribers(env, gid, e.id); } catch (err) { console.log('events: opt-ins ' + (err && err.message || err)); }
       const send = (body) => fetch('https://discord.com/api/v10/channels/' + e.channel + '/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(body) });
-      const bodies = reminderPosts(e, at, users), r = await send(bodies[0]);
+      const bodies = reminderPosts(e, at, users, env.PLANNER_URL), r = await send(bodies[0]);
       if (r.ok) for (const b of bodies.slice(1)) await send(b);
       if (!r.ok) await env.KV.put(key, '', { expirationTtl: 172800 });
       if (!r.ok !== !!e.failed) {   // remembered so /event list can show the problem; re-read first so a new event is not lost

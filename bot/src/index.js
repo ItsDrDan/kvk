@@ -9,6 +9,7 @@
    - The calculators (/calc, /gear, /charms, /pets, /herogear) live in calc.js, with their numbers in gear.js and calcdata.js.
      sitelink.js adds the button that opens the same numbers on the Kingdom 174 website.
    - /kingdom (the website's kingdom page and the daily KvK prep post) lives in kingdom.js.
+   - /guide lives in guides.js. Corrections from the website's guides (POST /report) live in reports.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
 import { codesDue, runCodes } from './codes.js';
@@ -18,6 +19,8 @@ import { CALC_COMMANDS, handleCalc } from './calc.js';
 import { withSite } from './sitelink.js';
 import { KINGDOM_COMMANDS, handleKingdom, kingdomJson, prepDay, runDaily } from './kingdom.js';
 import { checkOfficers, claim, officerLink, officersDue, setRoles } from './officer.js';
+import { GUIDE_COMMANDS, handleGuide } from './guides.js';
+import { takeReport } from './reports.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
 const EPHEMERAL = 64;
@@ -47,7 +50,7 @@ export const COMMANDS = [{
         { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
       ] }
   ]
-}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...KINGDOM_COMMANDS, ...TRANSLATE_COMMANDS];
+}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...KINGDOM_COMMANDS, ...TRANSLATE_COMMANDS, ...GUIDE_COMMANDS];
 
 // ---------- small helpers ----------
 const pad = (x) => (x < 10 ? '0' : '') + x;
@@ -292,6 +295,7 @@ export default {
       return new Response(r.ok ? 'Commands registered. They can take a minute to show up in Discord.' + (told ? '' : ' The profile description was not saved.') : 'Discord refused the command list (' + r.status + '). Check the app id and bot token.', { status: r.ok ? 200 : 502 });
     }
     if (url.pathname === '/officer' && /^(POST|OPTIONS)$/.test(request.method)) return claim(env, request, await getGuilds(env), db(env), Date.now());
+    if (url.pathname === '/report' && /^(POST|OPTIONS)$/.test(request.method)) return takeReport(env, request, Date.now());
     if (request.method !== 'POST') return new Response('Not found', { status: 404 });
     const body = await request.text();
     if (!(await verify(env, request, body))) return new Response('Bad request signature', { status: 401 });
@@ -311,6 +315,10 @@ export default {
     }
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
       try { return json(await handleEvent(env, it)); }
+      catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
+    }
+    if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'guide') {
+      try { return json(await handleGuide(env, it)); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
     }
     if (it.type === 3 && it.data && /^ev:/.test(String(it.data.custom_id || ''))) {

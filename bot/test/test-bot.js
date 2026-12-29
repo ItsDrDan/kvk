@@ -120,7 +120,7 @@ res = await worker.fetch(await signed(JSON.stringify(it('link'))), env);
 ok((await res.json()).data.content.includes('?k=mock1'), 'signed command goes through the whole path');
 res = await worker.fetch(new Request('https://bot.example/register'), env);
 ok(res.status === 200 && posts[posts.length - 1].url.endsWith('/applications/42/commands') && posts[posts.length - 1].body[0].name === 'kvk', 'register sends the command list');
-ok(COMMANDS[0].options.length === 9 && JSON.stringify(COMMANDS).length < 8000, 'command list is within Discord size limits');
+ok(COMMANDS[0].options.length === 9 && COMMANDS.every((c) => JSON.stringify(c).length < 8000), 'command list is within Discord size limits');
 
 if (process.env.LIVE) {
   globalThis.fetch = realFetch;

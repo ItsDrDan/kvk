@@ -1,7 +1,9 @@
 /* /kingdom: officers write the Kingdom 174 page on the website from Discord, and turn on the daily KvK prep post.
    /kingdom edit   a pop-up form with the text of one section. The website reads the texts from GET /kingdom.json (only the server in HOME_GUILD).
    /kingdom show   the texts as they are now.      /kingdom daily   posts what scores at the start of each KvK prep day (off until an officer turns it on).
+   /kingdom reports   posts corrections from the website in that channel (reports.js).
    The page is public, so the form says so. KV keys: "page:<server>" { section: { text, at } }, "daily:<server>" { channel }, "day:<server>:<start>" (already posted). */
+import { setReports } from './reports.js';
 const MIN = 60000, DAY = 86400000, MANAGE_GUILD = 0x20n, ADMIN = 8n, MAX = 1500, LATE = 180;
 export const SECTIONS = { news: 'News from the officers', buffs: 'Castle buffs', rules: 'Kingdom rules', more: 'Good to know' };
 export const KINGDOM_COMMANDS = [{
@@ -11,6 +13,8 @@ export const KINGDOM_COMMANDS = [{
     { type: 1, name: 'edit', description: 'Officers: write a section of the kingdom page (anyone on the internet can read it)',
       options: [{ type: 3, name: 'section', description: 'Which part of the page', required: true, choices: Object.keys(SECTIONS).map((k) => ({ name: SECTIONS[k], value: k })) }] },
     { type: 1, name: 'daily', description: 'Officers: post in this channel what scores at the start of each KvK prep day',
+      options: [{ type: 5, name: 'on', description: 'True turns it on in this channel, False turns it off', required: true }] },
+    { type: 1, name: 'reports', description: 'Officers: post corrections from the website in this channel (pick a private one)',
       options: [{ type: 5, name: 'on', description: 'True turns it on in this channel, False turns it off', required: true }] }
   ]
 }];
@@ -63,6 +67,10 @@ export async function handleKingdom(env, it, now) {
     if (opt !== true) { await env.KV.delete('daily:' + gid); return say('🔕 The daily KvK prep post is off.'); }
     await env.KV.put('daily:' + gid, JSON.stringify({ channel: String(it.channel_id) }));
     return say('✅ I will post here at 00:00 UTC on each of the five KvK prep days. Make sure I can send messages in this channel. `/kingdom daily on:False` turns it off.');
+  }
+  if (sub.name === 'reports') {
+    if (gid !== env.HOME_GUILD) return say('Corrections go to the Kingdom 174 server only.');
+    return say(await setReports(env, gid, String(it.channel_id), opt === true));
   }
   return say('I do not know that command.');
 }

@@ -89,7 +89,7 @@ for (const id of Object.keys(CALCS)) for (let k = 0; k < 400; k++) {
   long = Math.max(long, say(r).length); r.data.components.forEach((x) => x.components.forEach((y) => { ids = Math.max(ids, y.custom_id.length); }));
 }
 ok(!odd && n > 1200, n + ' random answers read well ' + odd); ok(long < 2000 && ids <= 100, 'longest answer ' + long + ' characters, longest button id ' + ids);
-ok(COMMANDS.map((c) => c.name).join() === 'kvk,event,calc,gear,charms,pets,herogear,kingdom,Translate,Post translation,language,say' && CALC_COMMANDS.every((c) => c.description.length <= 100), 'the command list has all twelve commands');
+ok(COMMANDS.map((c) => c.name).join() === 'kvk,event,calc,gear,charms,pets,herogear,kingdom,Translate,Post translation,language,say,guide' && CALC_COMMANDS.every((c) => c.description.length <= 100), 'the command list has all thirteen commands');
 
 if (process.env.SHOW) [['charms', [11, 13, 18], [7803, 7429]], ['pets', [11, 60, 0, null], [60000, 200, 50, 9]], ['herogear', [100, 140, 10, 12, 2]], ['truegold', [0, 8, 0, 10, 85], [9407, 985]], ['shards', [3040, 3, 2, 5], [300]], ['troops', [0, 10, 50000, 150]], ['vip', [9, 12, 0]], ['gear', [2, 0, 0], [600000, 7000, 1300]]].forEach((a) => console.log('\n' + CALCS[a[0]].emoji + ' ' + ask(...a)));
 console.log(fails ? '\n' + fails + ' FAILED' : '\nAll passed'); process.exit(fails ? 1 : 0);

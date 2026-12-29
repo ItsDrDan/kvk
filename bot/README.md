@@ -29,6 +29,7 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/kingdom show` | what the officers' texts on the website's Kingdom page say now | only you |
 | `/kingdom edit section:` | a form to change one of them: news, castle buffs, rules, good to know (needs Manage Server, only in the Kingdom 174 server) | only you |
 | `/kingdom daily on:` | posts in this channel at the start of each KvK prep day what to use and what to save (needs Manage Server) | only you |
+| `/kingdom reports on:` | posts corrections from the website's guides in this channel; pick a private one (needs Manage Server, only in the Kingdom 174 server) | only you |
 | Translate (press and hold or right-click a message → Apps) | that message in your language: your `/language` choice, or else your Discord app language | only you |
 | Post translation (same menu) | pick a language, and the message is posted in it with a link to the original | everyone |
 | `/language language:` | pick the language Translate gives you, or Automatic | only you |
@@ -37,6 +38,7 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/event edit event: name: date: time: repeat: before: note: ping: no-ping:` | change one; fill in only what should change, `note: none` takes the note off and `no-ping: True` stops the role ping (same permission as add) | only you |
 | `/event signup` | posts 🔔 buttons for this channel's events, so people can opt in to a ping (same permission as add) | everyone |
 | `/event remove event:` | remove one (same permission as add) | only you |
+| `/guide topic: show:` | a guide's short answer and its link, in your `/language` or Discord app language; without a topic, the whole list. The texts come from the website: `node tools/bot-guides.js` in the k174 repo writes `src/guidesdata.js` | only you, or everyone with `show: True` |
 | `/say text:` | posts your message; add `language:` to put a translation under it | everyone |
 
 Command replies never ping anyone. KvK reminders ping members who saved a Discord user ID on the signup page.
