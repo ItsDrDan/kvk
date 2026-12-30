@@ -4,7 +4,8 @@
    Pings are optional: a role picked by an officer (ping:), and people who tapped a 🔔 button themselves.
    KV keys: "events" (server id → its events), "ev:<server>:<event>:<start>" (reminder already posted for that start),
    "sub:<server>:<event>:<user>" (that person opted in; one key each, so taps at the same moment cannot overwrite each other). */
-import { eventGuide, linkButton } from './guides.js';
+import { eventGuide, linkButton, siteLang } from './guides.js';
+import { WORDS } from './personalwords.js';
 const MIN = 60000, DAY = 86400000, MAX_EVENTS = 25, RETRY = 5;
 const MANAGE_GUILD = 0x20n, MANAGE_EVENTS = 1n << 33n, ADMIN = 8n, VIEW = 0x400n, SEND = 0x800n, MENTION = 0x20000n;
 const PER_POST = 60, MAX_SUBS = 240, SUB_TTL = 400 * 86400;   // names per message (2,000 characters), people per event, seconds
@@ -93,6 +94,7 @@ const bells = (list, label) => {
   for (let i = 0; i < list.length && i < 25; i += 5) rows.push({ type: 1, components: list.slice(i, i + 5).map((e) => ({ type: 2, style: 2, emoji: { name: '🔔' }, label: label(e).slice(0, 80), custom_id: 'ev:on:' + e.id })) });
   return rows;
 };
+const privately = (label) => ({ type: 2, style: 2, emoji: { name: '✉️' }, label, custom_id: 'me:open' });   // opens /remind (personal.js)
 const subPrefix = (gid, id) => 'sub:' + gid + ':' + id + ':';
 const subscribers = async (env, gid, id) => { const p = subPrefix(gid, id); return (await env.KV.list({ prefix: p, limit: MAX_SUBS })).keys.map((k) => k.name.slice(p.length)); };
 
@@ -120,12 +122,12 @@ export async function handleEventButton(env, it, now) {
   if (!at) return say('That event is over or was removed.');
   await env.KV.put(key, '1', { expirationTtl: SUB_TTL });
   const r = say('🔔 You are in! I will ping you in <#' + e.channel + '> ' + e.before + ' minutes before **' + e.name + '**' + (every(e)[2] ? ', every time.' : '.') + ' Next start: ' + ts(at, 'f') + ' your time.');
-  r.data.components = [{ type: 1, components: [{ type: 2, style: 2, label: 'Stop pinging me', custom_id: 'ev:off:' + e.id }] }];
+  r.data.components = [{ type: 1, components: [{ type: 2, style: 2, label: 'Stop pinging me', custom_id: 'ev:off:' + e.id }, privately(WORDS[await siteLang(env, user, it.locale)].open)] }];
   return r;
 }
 
 const withGuide = (e, site) => { const g = eventGuide(e.name, site); return g ? '\n📖 It will have a button to our website: <' + g[1] + '>' : ''; };
-const loadAll = async (env) => (await env.KV.get('events', 'json')) || {};
+export const loadAll = async (env) => (await env.KV.get('events', 'json')) || {};
 const soonest = (list, now) => list.map((e) => ({ e, at: nextStart(e, now) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
 
 export async function handleEvent(env, it, now) {
@@ -151,7 +153,7 @@ export async function handleEvent(env, it, now) {
       (x.e.failed ? ' ⚠️ last reminder could not post there' : ''));
     let text = '**Coming events, in your time**', left = lines.length;
     for (const l of lines) { if (text.length + l.length > 1900) break; text += '\n' + l; left--; }
-    return say(text + (left ? '\n…and ' + left + ' more.' : ''));
+    return say(text + (left ? '\n…and ' + left + ' more.' : '') + '\nWant a private message before one? Type `/remind`.');
   }
 
   if (!officer) return say('Only people with the Manage Server or Manage Events permission can change events.');
@@ -172,7 +174,8 @@ export async function handleEvent(env, it, now) {
       const l = '\n• **' + x.e.name + '** ' + (every(x.e)[2] ? every(x.e)[1].toLowerCase() + ' at ' + ts(x.at, 't') : ts(x.at, 'f'));
       if (text.length + l.length > 1950) break; text += l;
     }
-    return { type: 4, data: { content: text, components: bells(here.map((x) => x.e), (e) => e.name), allowed_mentions: { parse: [] } } };
+    const rows = bells(here.map((x) => x.e), (e) => e.name); if (rows.length < 5) rows.push({ type: 1, components: [privately(WORDS.en.open)] });
+    return { type: 4, data: { content: text, components: rows, allowed_mentions: { parse: [] } } };
   }
   if (sub.name === 'edit') {
     const hit = next.find((x) => x.e.id === o.event);

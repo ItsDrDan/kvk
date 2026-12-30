@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/test-bot.js && node test/test-translate.js && node test/test-codes.js && node test/test-events.js && node test/test-gear.js && node test/test-calc.js && node test/test-sitelink.js && node test/test-chat.js && node test/test-kingdom.js && node test/test-profile.js && node test/test-officer.js && node test/test-guides.js",
+    "test": "node test/test-bot.js && node test/test-translate.js && node test/test-codes.js && node test/test-events.js && node test/test-gear.js && node test/test-calc.js && node test/test-sitelink.js && node test/test-chat.js && node test/test-kingdom.js && node test/test-profile.js && node test/test-officer.js && node test/test-guides.js && node test/test-personal.js",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

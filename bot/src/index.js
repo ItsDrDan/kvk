@@ -5,7 +5,7 @@
      one thing there: who is an officer of kingdom 174 (officer.js).
    - Translate, Post translation, /language and /say live in translate.js.
    - New gift codes are announced by codes.js.
-   - /event and its reminders live in events.js.
+   - /event and its reminders live in events.js; /remind (private messages) in personal.js.
    - The calculators (/calc, /gear, /charms, /pets, /herogear) live in calc.js, with their numbers in gear.js and calcdata.js.
      sitelink.js adds the button that opens the same numbers on the Kingdom 174 website.
    - /kingdom (the website's kingdom page and the daily KvK prep post) lives in kingdom.js.
@@ -20,6 +20,7 @@ import { withSite } from './sitelink.js';
 import { KINGDOM_COMMANDS, handleKingdom, kingdomJson, prepDay, runDaily } from './kingdom.js';
 import { checkOfficers, claim, officerLink, officersDue, setRoles } from './officer.js';
 import { GUIDE_COMMANDS, handleGuide } from './guides.js';
+import { REMIND_COMMANDS, handleRemind, runPersonal, sweepDue, sweepPersonal } from './personal.js';
 import { takeReport } from './reports.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
@@ -50,7 +51,7 @@ export const COMMANDS = [{
         { type: 5, name: 'reminders', description: 'Post a reminder before each slot (default: on)', required: false }
       ] }
   ]
-}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...KINGDOM_COMMANDS, ...TRANSLATE_COMMANDS, ...GUIDE_COMMANDS];
+}, ...EVENT_COMMANDS, ...CALC_COMMANDS, ...KINGDOM_COMMANDS, ...TRANSLATE_COMMANDS, ...GUIDE_COMMANDS, ...REMIND_COMMANDS];
 
 // ---------- small helpers ----------
 const pad = (x) => (x < 10 ? '0' : '') + x;
@@ -325,6 +326,10 @@ export default {
       try { return json((await handleEventButton(env, it)) || reply('I do not know that button.', true)); }
       catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
     }
+    if ((it.type === 2 && it.data && it.data.name === 'remind') || (it.type === 3 && it.data && /^me:/.test(String(it.data.custom_id || '')))) {
+      try { return json((await handleRemind(env, it)) || reply('I do not know that button.', true)); }
+      catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
+    }
     if ((it.type === 2 || it.type === 3 || it.type === 4) && it.data) {
       try { const r = await handleTranslate(env, it, (p) => ctx.waitUntil(p)); if (r) return json(r); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
@@ -335,6 +340,8 @@ export default {
     const now = (event && event.scheduledTime) || Date.now();
     ctx.waitUntil(runReminders(env, now));
     ctx.waitUntil(runEvents(env, now));
+    ctx.waitUntil(runPersonal(env, now).catch((e) => console.log('remind: ' + (e && e.message || e))));
+    if (sweepDue(now)) ctx.waitUntil(sweepPersonal(env, now).catch((e) => console.log('remind sweep: ' + (e && e.message || e))));
     ctx.waitUntil(keepChatting(env));
     if (prepDay(now)) ctx.waitUntil(getGuilds(env).then((g) => runDaily(env, g, now)).catch((e) => console.log('daily: ' + (e && e.message || e))));
     if (officersDue(now)) ctx.waitUntil(getGuilds(env).then((g) => checkOfficers(env, g, db(env), now)).catch((e) => console.log('officer check: ' + (e && e.message || e))));

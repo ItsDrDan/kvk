@@ -36,6 +36,7 @@ Update the players' guide too, every time. It is the page "How to use the Kingdo
 | `/event add name: date: time: repeat: before: note: ping:` | add an event; its reminder posts in the channel you are in; times in UTC (needs Manage Server or Manage Events) | only you |
 | `/event list` | this channel's events in your own time zone (officers see every channel's) | only you |
 | `/event edit event: name: date: time: repeat: before: note: ping: no-ping:` | change one; fill in only what should change, `note: none` takes the note off and `no-ping: True` stops the role ping (same permission as add) | only you |
+| `/remind` | pick events and how long before the start; the bot sends you a private message each time, in your language | only you |
 | `/event signup` | posts 🔔 buttons for this channel's events, so people can opt in to a ping (same permission as add) | everyone |
 | `/event remove event:` | remove one (same permission as add) | only you |
 | `/guide topic: show:` | a guide's short answer and its link, in your `/language` or Discord app language; without a topic, the whole list. The texts come from the website: `node tools/bot-guides.js` in the k174 repo writes `src/guidesdata.js` | only you, or everyone with `show: True` |
@@ -48,6 +49,8 @@ Command replies never ping anyone. KvK reminders ping members who saved a Discor
 The bot posts one reminder before each event, only in the channel where the event was added (30 minutes unless `before:` says otherwise). It pings nobody unless an officer picks a role with `ping:` or people opt in. If Discord refuses the post, it tries again every 5 minutes until the start, and `/event list` shows a warning. Up to 25 events per server. An edited event stays in its channel; to move it, remove it and add it in the other channel.
 
 **Pings.** A role can be pinged when it allows anyone to mention it, or when both the officer and the bot have Mention @everyone, @here, and All Roles in the channel; otherwise the bot says so and saves nothing. @everyone is refused. People opt in with a 🔔 button, on the `/event signup` post or on the reminder of a repeating event, and stop with the button in the private answer (tap 🔔 again to get it back). Opting in needs no permission. Up to 240 people per event.
+
+**Private reminders (`/remind`, `src/personal.js`).** Each person picks events and one time (5 minutes to 1 day before the start), and gets a private message. The list shows only events in channels that person can see. The first pick sends a hello message, which also checks that Discord allows private messages; if they are closed, the bot says how to open them. Every private message has a stop button. The words are in `src/personalwords.js` (12 languages). Limits: 100 people per server; they are sent to in parts of 20, one part a minute, because the free plan allows 50 requests per run. Once a day from 04:00 UTC the bot forgets people who left the server and events they can no longer see.
 
 ## Tag it for a joke
 
