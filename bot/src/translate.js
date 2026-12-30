@@ -132,6 +132,9 @@ export function messageText(msg) {
   add(msg); ((msg && msg.message_snapshots) || []).forEach((s) => add(s.message)); // forwarded messages keep their text here
   return parts.join('\n').trim();
 }
+// In a channel where somebody may only read, the bot does not write for them either. (Threads have their own permission.)
+const mayWrite = (it) => { const p = it.member && it.member.permissions, thread = it.channel && it.channel.type >= 10 && it.channel.type <= 12; return p == null || !!(BigInt(p) & (8n | (thread ? 1n << 38n : 0x800n))); };
+const cannot = 'You cannot post in this channel, so I cannot post here for you.';
 const userOf = (it) => (it.member && it.member.user) || it.user || {};
 async function targetLang(env, it) {
   return findLang(await env.KV.get('lang:' + userOf(it).id)) || findLang(it.locale) || 'en-US';
@@ -211,6 +214,7 @@ export async function handleTranslate(env, it, later) {
     const to = findLang(id.startsWith('post:') ? id.slice(5) : id.startsWith('postlist:') ? (it.data.values || [])[0] : '');
     const e = it.message && it.message.embeds && it.message.embeds[0];
     if (!to || !e || !e.description) return note('That menu no longer works. Please start again from the message.');
+    if (!mayWrite(it)) return note(cannot);
     later(finishPost(env, it, to));
     return { type: 7, data: { content: 'Translating to ' + langName(to) + '…', components: [] } }; // no buttons while it works, so it cannot post twice
   }
@@ -221,7 +225,7 @@ export async function handleTranslate(env, it, later) {
   if (name === 'Translate' || name === 'Post translation') {
     const msg = ((it.data.resolved || {}).messages || {})[it.data.target_id], text = messageText(msg);
     if (!text) return note('There is no text in that message to translate.');
-    if (name === 'Post translation') return chooseLanguage(it, msg, text);
+    if (name === 'Post translation') return mayWrite(it) ? chooseLanguage(it, msg, text) : note(cannot);
     later(finishTranslate(env, it, text));
     return { type: 5, data: { flags: EPHEMERAL } };
   }
@@ -237,6 +241,7 @@ export async function handleTranslate(env, it, later) {
     return note('Translate will now give you **' + langName(code) + '**. A change can take a minute.\nTo use it: press and hold a message (right-click on a computer), then Apps → Kingdom 174 Bot → Translate.');
   }
   if (name === 'say') {
+    if (!mayWrite(it)) return note(cannot);
     const to = findLang(opts.language), text = String(opts.text || '').trim(), wanted = String(opts.language || '').trim();
     // No language picked: only the message itself. Readers can translate it themselves with Translate.
     if (text && !wanted) return { type: 4, data: body(text) };

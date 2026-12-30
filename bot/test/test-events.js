@@ -1,5 +1,6 @@
 // Run: node test/test-events.js   (pretend Discord; nothing is posted)
 import worker, { COMMANDS } from '../src/index.js';
+import { cloud } from './fake.js';
 import { handleEvent, handleEventButton, reminderPosts, runEvents, parseStart, nextStart } from '../src/events.js';
 
 let fails = 0, posts = [], discord = 200;
@@ -109,7 +110,7 @@ fresh(); await run('add', { name: 'Bear', date: 'today', time: '23:00', repeat: 
 r = await run('signup', {}, member); ok(/Only people with/.test(r.content) && r.flags === 64, 'members cannot post the sign-up buttons');
 r = await run('signup'); const card = r.content, btn = r.components[0].components;
 ok(!r.flags && btn.length === 2 && btn[0].label === 'Bear' && !/Secret/.test(card), 'the sign-up post is public and shows only this channel\'s events');
-let t = await tap(btn[0].custom_id, '11'); const yes = t.data.content; ok(t.type === 4 && t.data.flags === 64 && /You are in/.test(yes), 'a tap opts in and answers privately');
+let t = await tap(btn[0].custom_id, '11'); const yes = t.data.content; ok(t.type === 4 && t.data.flags === 64 && /I will ping you/.test(yes), 'a tap opts in and answers privately');
 await tap(btn[0].custom_id, '11'); await tap(btn[0].custom_id, '12'); await tap(btn[1].custom_id, '13');
 await runEvents(env, start - 30 * M); const pinged = posts[0].body;
 ok(posts.length === 1 && pinged.allowed_mentions.users.join() === '11,12' && pinged.content.split('<@11>').length === 2, 'the reminder pings each person who opted in to that event, once');
@@ -123,6 +124,11 @@ await runEvents(env, start - 30 * M); ok(posts.length === 4 && posts.every((p) =
 fresh(); await run('add', { name: 'A', date: 'today', time: '23:00' }); env.KV.list = async () => { throw new Error('KV'); }; await runEvents(env, start - 30 * M); ok(posts.length === 1, 'the reminder still posts if the opt-in list cannot be read');
 fresh(); for (let i = 0; i < 25; i++) await run('add', { name: 'E' + i + 'x'.repeat(55), date: 'tomorrow', time: '11:00' }); r = await run('signup'); ok(r.components.length === 5 && r.content.length <= 2000, '25 events fit in one sign-up post');
 
+{ fresh(); await run('add', { name: 'Bear', date: 'today', time: '23:00', repeat: 'daily' }); const id = stored()[0].id; let puts = 0; const put = env.KV.put; env.KV.put = async (k, v) => { puts++; return put(k, v); };
+  for (let i = 0; i < 5; i++) await tap('ev:on:' + id, '50'); ok(puts === 1, 'tapping the same bell five times saves once');
+  for (let i = 0; i < 239; i++) env.KV.m.set('sub:G:' + id + ':9' + (1000 + i), '1'); t = await tap('ev:on:' + id, '51'); ok(/full/.test(t.data.content) && !env.KV.m.has('sub:G:' + id + ':51'), 'a full bell list says so instead of promising a ping'); }
+{ const c = cloud(); fresh(); env = { ...c, DISCORD_TOKEN: 'T' }; await run('add', { name: 'A', date: 'today', time: '23:00' }); c.use.full = true; await minutes(NOW, start); ok(posts.length === 1, 'the reminder goes out even when the day’s KV writes are used up');
+  const b = cloud(); env = { ...b, DISCORD_TOKEN: 'T' }; posts = []; await run('add', { name: 'A', date: 'tomorrow', time: '23:00', before: 1440 }); discord = 403; const n = b.use.puts; await minutes(NOW, start + D); ok(posts.length === 6 && b.use.puts - n <= 1, 'a channel that keeps refusing gets six tries, not a whole day of them'); }
 fresh(); await run('add', { name: 'T', date: 'today', time: '23:00' }); const jobs = [];
 await worker.scheduled({ scheduledTime: start - 30 * M + 19000 }, env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs);
 ok(posts.length === 1, 'the live timer calls the reminders');

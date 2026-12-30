@@ -4,6 +4,7 @@
    File: { "kingdom": "174", "codes": [{ "code": "SANTAHEARD", "date": "2026-12-27", "status": "redeemed" }] }
    The file is public: codes and dates only, never player IDs or names.
    KV key: "codes:<server id>" (codes already posted there). */
+import { failed, once } from './book.js';
 const EVERY = 5;                 // minutes
 const MAX_AGE = 3 * 86400000;    // older lines are never posted, so a restored or edited file can't flood the channel
 const REDEEM_URL = 'https://ks-giftcode.centurygame.com';
@@ -28,8 +29,9 @@ export function codeMessage(kingdom, codes) {
     '\nNot in one of those? Redeem ' + (many ? 'them' : 'it') + ' here: <' + REDEEM_URL + '>';
 }
 
-export async function runCodes(env, guilds, now) {
+export async function runCodes(env, guilds, now, run) {
   if (!env.CODES_URL) return [];
+  if (run) run.left -= 2;
   const r = await fetch(env.CODES_URL);
   if (!r.ok) return [];
   let file; try { file = await r.json(); } catch (e) { return []; }
@@ -41,16 +43,17 @@ export async function runCodes(env, guilds, now) {
     const key = 'codes:' + gid, before = (await env.KV.get(key, 'json')) || [];
     const codes = fresh.filter((c) => !before.includes(c));
     if (!codes.length) continue;
-    // Noted before posting, so a slow run can't post twice. Taken back if Discord says no, so the next check tries again.
-    await env.KV.put(key, JSON.stringify(before.concat(codes).slice(-200)));
-    let ok = false;
+    // Marked before posting, so a slow run can't post twice. If Discord says no, the next check tries again.
+    const mark = key + ':' + codes.join(); if (!(await once(env, mark, now))) continue;
+    let ok = false, refused = false;
     try {
       const p = await fetch('https://discord.com/api/v10/channels/' + g.channel + '/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN },
         body: JSON.stringify({ content: codeMessage(kingdom, codes), allowed_mentions: { parse: [] } }) });
       ok = p.ok;
-      if (!ok) await env.KV.put(key, JSON.stringify(before));
-    } catch (e) { /* no answer: it may have posted, so leave it noted rather than risk a second post */ }
+      refused = !ok;
+    } catch (e) { /* no answer: it may have posted, so note it rather than risk a second post */ }
+    if (refused) await failed(env, mark); else await env.KV.put(key, JSON.stringify(before.concat(codes).slice(-200)));
     done.push({ guild: gid, codes: codes, ok: ok });
   }
   return done;

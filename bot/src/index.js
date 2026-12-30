@@ -12,6 +12,7 @@
    - /guide lives in guides.js. Corrections from the website's guides (POST /report) live in reports.js.
    KV keys: "guilds" (server → kingdom settings), "fbauth" (Firebase sign-in), "sent:…" (reminders already posted). */
 import E from '../../engine.js';
+import { failed, newRun, once } from './book.js';
 import { codesDue, runCodes } from './codes.js';
 import { Chat, keepChatting } from './chat.js';
 import { EVENT_COMMANDS, handleEvent, handleEventButton, runEvents } from './events.js';
@@ -20,7 +21,7 @@ import { withSite } from './sitelink.js';
 import { KINGDOM_COMMANDS, handleKingdom, kingdomJson, prepDay, runDaily } from './kingdom.js';
 import { checkOfficers, claim, officerLink, officersDue, setRoles } from './officer.js';
 import { GUIDE_COMMANDS, handleGuide } from './guides.js';
-import { REMIND_COMMANDS, handleRemind, runPersonal, sweepDue, sweepPersonal } from './personal.js';
+import { REMIND_COMMANDS, checkPersonal, handleRemind, runPersonal } from './personal.js';
 import { takeReport } from './reports.js';
 import { TRANSLATE_COMMANDS, handleTranslate } from './translate.js';
 
@@ -78,7 +79,13 @@ const reply = (content, ephemeral) => ({ type: 4, data: Object.assign(content.le
 const LONG = 3900;
 
 // ---------- Firebase ----------
-async function fbToken(env) {
+// Several reads start at the same moment: they share one sign-in, so it is also saved only once.
+const signing = new WeakMap();
+function fbToken(env) {
+  if (!signing.has(env)) signing.set(env, signIn(env).finally(() => signing.delete(env)));
+  return signing.get(env);
+}
+async function signIn(env) {
   const now = Date.now();
   let a = await env.KV.get('fbauth', 'json');
   if (a && a.exp > now + 120000) return a.idToken;
@@ -231,13 +238,14 @@ export async function handleCommand(env, it, now) {
 }
 
 // ---------- reminders ----------
-export async function runReminders(env, now) {
-  now = now || Date.now();
+export async function runReminders(env, now, run) {
+  now = now || Date.now(); run = run || newRun();
   const guilds = await getGuilds(env), sent = [];
   for (const gid of Object.keys(guilds)) {
     const g = guilds[gid];
     if (!g.remind || !g.channel) continue;
     try {
+      run.left -= 3;
       const x = await load(env, g.k, ['settings', 'assign']);
       const s = x.settings; if (!s || !x.assign) continue;
       const lead = (E.num(s.remindMinutes) || 10) * 60000;
@@ -248,12 +256,10 @@ export async function runReminders(env, now) {
           const at = slotStart(s, Number(d), Number(i));
           const left = at - now;
           if (left <= 0 || left > lead) continue;
-          // The timer runs once a minute, so the first minute of the window is the normal send. The "already sent" note can take
-          // up to a minute to be readable everywhere, so the next run is skipped; later runs only catch up slots published late.
-          if (left <= lead - 60000 && left > lead - 120000) continue;
+          // The timer runs once a minute. Later minutes catch up slots published late, and try again when Discord refused.
           const key = 'sent:' + g.k + ':' + d + ':' + p + ':' + i + ':' + at;
-          if (await env.KV.get(key)) continue;
-          await env.KV.put(key, '1', { expirationTtl: 172800 });
+          if (run.left < 2 || !(await once(env, key, now))) continue;
+          run.left--;
           if (!members) members = await fbGet(env, g.k, 'members');
           const pos = E.arr(s.positions).find((q) => q.id === p) || {}, next = map[Number(i) + 1];
           const content = '⏰ ' + mention(members, map[i]) + ' your **' + clean(pos.name || 'position') + '** slot starts ' + ts(at, 'R') + ' (`' + utc(at) + ' UTC`).' +
@@ -261,6 +267,7 @@ export async function runReminders(env, now) {
           const r = await fetch('https://discord.com/api/v10/channels/' + g.channel + '/messages', {
             method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN },
             body: JSON.stringify({ content: content, allowed_mentions: { parse: ['users'] } }) });
+          if (!r.ok) await failed(env, key);
           sent.push({ guild: gid, key: key, ok: r.ok, status: r.status });
         }
       }
@@ -315,7 +322,7 @@ export default {
       catch (e) { return json(reply('Something went wrong. Try again in a minute.', true)); }
     }
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'event') {
-      try { return json(await handleEvent(env, it)); }
+      try { return json(await handleEvent(env, it, Date.now(), (p) => ctx.waitUntil(p))); }
       catch (e) { return json(it.type === 4 ? { type: 8, data: { choices: [] } } : reply('Something went wrong. Try again in a minute.', true)); }
     }
     if ((it.type === 2 || it.type === 4) && it.data && it.data.name === 'guide') {
@@ -338,13 +345,19 @@ export default {
   },
   async scheduled(event, env, ctx) {
     const now = (event && event.scheduledTime) || Date.now();
-    ctx.waitUntil(runReminders(env, now));
-    ctx.waitUntil(runEvents(env, now));
-    ctx.waitUntil(runPersonal(env, now).catch((e) => console.log('remind: ' + (e && e.message || e))));
-    if (sweepDue(now)) ctx.waitUntil(sweepPersonal(env, now).catch((e) => console.log('remind sweep: ' + (e && e.message || e))));
     ctx.waitUntil(keepChatting(env));
-    if (prepDay(now)) ctx.waitUntil(getGuilds(env).then((g) => runDaily(env, g, now)).catch((e) => console.log('daily: ' + (e && e.message || e))));
-    if (officersDue(now)) ctx.waitUntil(getGuilds(env).then((g) => checkOfficers(env, g, db(env), now)).catch((e) => console.log('officer check: ' + (e && e.message || e))));
-    if (codesDue(now)) ctx.waitUntil(getGuilds(env).then((g) => runCodes(env, g, now)).catch((e) => console.log('codes: ' + (e && e.message || e))));
+    // One run may make 50 requests. What people wait for goes first; checks that can wait use what is left.
+    const officers = officersDue(now), run = newRun(officers ? 22 : 44), job = (name, f) => (async () => { try { await f(); } catch (e) { console.log(name + ': ' + (e && e.message || e)); } })();
+    const slots = job('slots', () => runReminders(env, now, run));
+    ctx.waitUntil(slots);
+    ctx.waitUntil((async () => {
+      await Promise.race([slots, new Promise((r) => setTimeout(r, 5000))]);   // a slow Firebase must not hold up the rest
+      await job('events', () => runEvents(env, now, run));
+      if (prepDay(now)) await job('daily', async () => runDaily(env, await getGuilds(env), now, run));
+      if (codesDue(now)) await job('codes', async () => runCodes(env, await getGuilds(env), now, run));
+      await job('remind', () => runPersonal(env, now, run));
+      if (officers) await job('officer check', async () => checkOfficers(env, await getGuilds(env), db(env), now));
+      else await job('remind check', () => checkPersonal(env, now, run));
+    })());
   }
 };

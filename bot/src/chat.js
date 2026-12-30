@@ -4,6 +4,7 @@
    Free plan: one object awake all day uses about 11,060 of the 13,000 GB-s per day, so there must never be a second one that stays awake (officer.js uses one that sleeps).
    Discord only sends this bot the text of messages that tag it; other messages arrive without text and are dropped. Nothing is stored.
    Turn it off: set CHATTER = "off" in wrangler.toml and deploy. The lines are in lines.js. */
+import { book } from './book.js';
 import { GENERAL, TOPICS, TIRED } from './lines.js';
 import { presence } from './profile.js';
 import { desk } from './officer.js';
@@ -46,6 +47,8 @@ export class Chat {
   async fetch(request) {   // officer codes (officer.js), or the one-minute check
     const op = request && request.url && request.url.match(/\/officer\/(\w+)$/);
     if (op) return new Response(JSON.stringify(await desk(this.state.storage, op[1], await request.json())));
+    const page = request && request.url && request.url.match(/\/book\/(\w+)$/);   // reminders and counters (book.js)
+    if (page) return new Response(JSON.stringify(await book(this.state.storage, page[1], await request.json())));
     if (this.ws && Date.now() - this.heard > 100000) this.drop('no heartbeat answer');
     if (!this.ws) await this.connect();
     return new Response(JSON.stringify({ connected: !!this.ws, ready: !!this.session, fatal: this.fatal }));

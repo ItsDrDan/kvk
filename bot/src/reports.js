@@ -1,6 +1,7 @@
 /* Corrections from the website: the "Something wrong?" form under every guide posts here (POST /report), and the bot passes the text on.
    An officer picks the channel with /kingdom reports. Until then, or when Discord refuses, the text waits in KV for 60 days, and turning reports on delivers it.
-   KV keys: "reports:<server>" { channel }, "rep:<time>-<random>" (a text that waits), "repn:<hour>:<sender>" and "repn:<day>" (how many came in; the sender is a scrambled code that changes every day, never an address). */
+   KV keys: "reports:<server>" { channel }, "rep:<time>-<random>" (a text that waits). Counted in book.js: "repn:<hour>:<sender>" and "repn:<day>" (how many came in; the sender is a scrambled code that changes every day, never an address). */
+import { ask } from './book.js';
 const HOUR = 3600000, DAY = 86400000, MAX = 600, EACH = 3, ALL = 40, KEEP = 60 * 86400;
 const SITES = (env) => [new URL(env.SITE_URL).origin, env.SITE_ALSO].filter(Boolean);
 // Shown in a code block, so links, pings and formatting in the text do nothing.
@@ -21,9 +22,8 @@ export async function takeReport(env, request, now) {
   if (!/^\/([a-z]{2}(-[a-z]{2})?\/)?guides\/[a-z0-9-]{1,40}\/$/.test(r.page) || r.text.length < 5) return out(false, 400);
   if (b.website) return out(true, 200);   // a box people cannot see: only a program fills it in
   try {
-    const mine = 'repn:' + Math.floor(now / HOUR) + ':' + await sender(env, request, now), day = 'repn:' + Math.floor(now / DAY), [m, d] = (await Promise.all([env.KV.get(mine), env.KV.get(day)])).map(Number);
-    if (m >= EACH || d >= ALL) return out(false, 429);
-    await Promise.all([env.KV.put(mine, String(m + 1), { expirationTtl: 7200 }), env.KV.put(day, String(d + 1), { expirationTtl: 172800 })]);
+    const of = [['repn:' + Math.floor(now / HOUR) + ':' + await sender(env, request, now), EACH, HOUR], ['repn:' + Math.floor(now / DAY), ALL, DAY]];
+    if (!(await ask(env, 'hit', { of, now }))) return out(false, 429);
     const to = await env.KV.get('reports:' + env.HOME_GUILD, 'json'); let sent = false;
     if (to) try { sent = (await post(env, to.channel, reportText(r, env.PLANNER_URL))).ok; } catch (e) { /* it waits below */ }
     if (!sent) await env.KV.put('rep:' + now + '-' + Math.random().toString(36).slice(2, 8), JSON.stringify(r), { expirationTtl: KEEP });

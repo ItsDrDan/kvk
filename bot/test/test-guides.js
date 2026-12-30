@@ -1,5 +1,5 @@
 // Run: node test/test-guides.js   (pretend Discord and storage; nothing is posted)
-import worker, { COMMANDS } from '../src/index.js';
+import worker, { COMMANDS } from '../src/index.js'; import { cloud } from './fake.js';
 import { eventGuide, findGuides, handleGuide } from '../src/guides.js'; import { GUIDES } from '../src/guidesdata.js';
 import { reminderPosts } from '../src/events.js'; import { handleKingdom } from '../src/kingdom.js'; import { clean, takeReport } from '../src/reports.js';
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok: ' : 'FAIL: ') + m); };
@@ -41,7 +41,8 @@ answer = 403; ok(/cannot post/.test((await cmd(true)).data.content) && !env.KV.m
 ok(/will post in this channel/.test((await cmd(true)).data.content) && posts.length === 1 + n && waiting() === 0 && posts.every((p) => /channels\/9\//.test(p.u) && !p.b.allowed_mentions.parse.length), 'turning it on delivers what was waiting');
 posts = []; await send({ page: '/guides/swordland/', text: '@everyone ``` [x](https://evil.test) <@1>\u202e' + 'y'.repeat(900) }, { ip: '5' }); ok(posts.length === 1 && posts[0].b.content.split('```').length === 3 && posts[0].b.content.length < 1000 && posts[0].b.content.includes('https://s.test/guides/swordland/'), 'bad text stays inside its box, cut to size');
 answer = 'down'; ok((await send(good, { ip: '6' })).status === 200 && waiting() === 1, 'Discord down: it waits'); answer = 200;
-env.KV.m.set('repn:' + Math.floor(NOW / 86400000), '40'); ok((await send(good, { ip: '7' })).status === 429, 'forty a day in all');
+env.KV.m.set('h:repn:' + Math.floor(NOW / 86400000), JSON.stringify({ n: 40, end: NOW + 1e7 })); ok((await send(good, { ip: '7' })).status === 429, 'forty a day in all');
 await cmd(false); ok(!env.KV.m.has('reports:H'), 'and off again'); ok(clean('a\u0000b\r\n\n\n\nc') === 'a b\n\nc', 'control characters go');
 r = await worker.fetch(new Request('https://b.test/report', { method: 'OPTIONS', headers: { Origin: 'https://s.test' } }), env); ok(r.status === 204 && r.headers.get('Access-Control-Allow-Methods') === 'POST', 'the browser may ask first');
+{ const c = cloud(), many = { ...env, ...c }, n = (await Promise.all(Array.from({ length: 400 }, () => takeReport(many, new Request('https://b.test/report', { method: 'POST', headers: { Origin: new URL(env.SITE_URL).origin, 'CF-Connecting-IP': '9' }, body: JSON.stringify(good) }), NOW)))).filter((r) => r.status === 200).length; ok(n === 3, 'four hundred corrections at the same moment from one address: three get in (' + n + ')'); }
 console.log(fails ? fails + ' FAILED' : 'All passed'); process.exit(fails ? 1 : 0);

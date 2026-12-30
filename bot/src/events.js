@@ -2,10 +2,12 @@
    Times are typed in UTC (the game's clock) and shown in each reader's own time zone by Discord.
    A reminder posts only in the channel where its event was added. Members see that channel's events; officers see them all.
    Pings are optional: a role picked by an officer (ping:), and people who tapped a 🔔 button themselves.
-   KV keys: "events" (server id → its events), "ev:<server>:<event>:<start>" (reminder already posted for that start),
+   KV keys: "events" (server id → its events). The marks "ev:<server>:<event>:<start>" (reminder already posted for that start) are in book.js.
+   KV also has
    "sub:<server>:<event>:<user>" (that person opted in; one key each, so taps at the same moment cannot overwrite each other). */
 import { eventGuide, linkButton, siteLang } from './guides.js';
 import { WORDS } from './personalwords.js';
+import { ask, failed, newRun, once } from './book.js';
 const MIN = 60000, DAY = 86400000, MAX_EVENTS = 25, RETRY = 5;
 const MANAGE_GUILD = 0x20n, MANAGE_EVENTS = 1n << 33n, ADMIN = 8n, VIEW = 0x400n, SEND = 0x800n, MENTION = 0x20000n;
 const PER_POST = 60, MAX_SUBS = 240, SUB_TTL = 400 * 86400;   // names per message (2,000 characters), people per event, seconds
@@ -120,8 +122,11 @@ export async function handleEventButton(env, it, now) {
   if (m[1] === 'off') { await env.KV.delete(key); return update('🔕 Done. I will not ping you for this event.'); }
   const e = ((await loadAll(env))[gid] || []).find((x) => x.id === m[2]), at = e && nextStart(e, now);
   if (!at) return say('That event is over or was removed.');
-  await env.KV.put(key, '1', { expirationTtl: SUB_TTL });
-  const r = say('🔔 You are in! I will ping you in <#' + e.channel + '> ' + e.before + ' minutes before **' + e.name + '**' + (every(e)[2] ? ', every time.' : '.') + ' Next start: ' + ts(at, 'f') + ' your time.');
+  if (!(await env.KV.get(key))) {
+    if ((await subscribers(env, gid, m[2])).length >= MAX_SUBS) return say('The list for this event is full. Type `/remind` to get a private message instead.');
+    await env.KV.put(key, '1', { expirationTtl: SUB_TTL });
+  }
+  const r = say('🔔 Done. I will ping you in <#' + e.channel + '> ' + e.before + ' minutes before **' + e.name + '**' + (every(e)[2] ? ', every time.' : '.') + ' Next start: ' + ts(at, 'f') + ' your time.');
   r.data.components = [{ type: 1, components: [{ type: 2, style: 2, label: 'Stop pinging me', custom_id: 'ev:off:' + e.id }, privately(WORDS[await siteLang(env, user, it.locale)].open)] }];
   return r;
 }
@@ -130,7 +135,8 @@ const withGuide = (e, site) => { const g = eventGuide(e.name, site); return g ? 
 export const loadAll = async (env) => (await env.KV.get('events', 'json')) || {};
 const soonest = (list, now) => list.map((e) => ({ e, at: nextStart(e, now) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
 
-export async function handleEvent(env, it, now) {
+// later: finishes slow work after the answer, because Discord waits only 3 seconds
+export async function handleEvent(env, it, now, later) {
   now = now || Date.now();
   const sub = (it.data.options || [])[0] || {}, o = {};
   (sub.options || []).forEach((x) => { o[x.name] = x.value; });
@@ -163,7 +169,8 @@ export async function handleEvent(env, it, now) {
     if (!hit) return say('I could not find that event. Pick one from the list that pops up as you type.');
     all[gid] = list.filter((e) => e !== hit);
     await env.KV.put('events', JSON.stringify(all));
-    try { for (const u of await subscribers(env, gid, hit.id)) await env.KV.delete(subPrefix(gid, hit.id) + u); } catch (e) { /* they expire by themselves */ }
+    const forget = (async () => { try { for (const u of await subscribers(env, gid, hit.id)) await env.KV.delete(subPrefix(gid, hit.id) + u); } catch (e) { /* they expire by themselves */ } })();
+    if (later) later(forget); else await forget;
     return say('Removed **' + hit.name + '**. It can take a minute to stop.');
   }
   if (sub.name === 'signup') {
@@ -199,7 +206,7 @@ export async function handleEvent(env, it, now) {
     if (!at) return say('That time has already passed (' + ts(e.at, 'f') + ' your time), so nothing changed. It is now ' + utc(now) + '.');
     if (at === hit.at && ['name', 'repeat', 'before', 'note', 'ping'].every((k) => (e[k] || '') === (old[k] || ''))) return say('Nothing changed. Fill in the boxes you want to change, like `time` or `note`.');
     if (next.some((x) => x.e !== old && x.e.name.toLowerCase() === e.name.toLowerCase() && x.e.channel === e.channel && x.at === at)) return say('**' + e.name + '** at that time is already on that channel\'s list, so nothing changed.');
-    const posted = await env.KV.get('ev:' + gid + ':' + e.id + ':' + at);
+    const mark = 'ev:' + gid + ':' + e.id + ':' + at, posted = (await env.KV.get(mark)) || await ask(env, 'has', { key: mark });
     all[gid] = next.map((x) => (x.e === old ? e : x.e));
     await env.KV.put('events', JSON.stringify(all));
     return say('Changed **' + e.name + '**: ' + ts(at, 'F') + ' your time (' + utc(at) + '), ' + every(e)[1].toLowerCase() + '. ' +
@@ -231,23 +238,23 @@ export async function handleEvent(env, it, now) {
   return say('I do not know that command.');
 }
 
-export async function runEvents(env, now) {
+export async function runEvents(env, now, run) {
+  run = run || newRun();
   const all = await loadAll(env), minute = Math.floor(now / MIN), done = [];
   for (const gid of Object.keys(all)) for (const e of all[gid]) {
     const at = nextStart(e, now); if (!at) continue;
-    // Posts in the reminder's own minute. If that was missed or refused, or the event was added late, tries again every 5 minutes until the start.
+    // Posts in the reminder's own minute. If that was missed or refused, or the event was added late, tries again every 5 minutes, six times at most.
     const late = minute - Math.floor((at - e.before * MIN) / MIN);
-    if (late < 0 || late % RETRY) continue;
+    if (late < 0 || late % RETRY || run.left < 1) continue;
     const key = 'ev:' + gid + ':' + e.id + ':' + at;
     try {
-      if (await env.KV.get(key)) continue;
-      await env.KV.put(key, '1', { expirationTtl: 172800 });
+      if (!(await once(env, key, now))) continue;
       let users = []; try { users = await subscribers(env, gid, e.id); } catch (err) { console.log('events: opt-ins ' + (err && err.message || err)); }
-      const send = (body) => fetch('https://discord.com/api/v10/channels/' + e.channel + '/messages', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(body) });
+      const send = (body) => { run.left--; return fetch('https://discord.com/api/v10/channels/' + e.channel + '/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(body) }); };
       const bodies = reminderPosts(e, at, users, env.PLANNER_URL), r = await send(bodies[0]);
       if (r.ok) for (const b of bodies.slice(1)) await send(b);
-      if (!r.ok) await env.KV.put(key, '', { expirationTtl: 172800 });
+      if (!r.ok) await failed(env, key);
       if (!r.ok !== !!e.failed) {   // remembered so /event list can show the problem; re-read first so a new event is not lost
         const fresh = await loadAll(env), x = (fresh[gid] || []).find((q) => q.id === e.id);
         if (x) { if (r.ok) delete x.failed; else x.failed = r.status; await env.KV.put('events', JSON.stringify(fresh)); }

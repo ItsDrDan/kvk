@@ -3,6 +3,7 @@
    /kingdom show   the texts as they are now.      /kingdom daily   posts what scores at the start of each KvK prep day (off until an officer turns it on).
    /kingdom reports   posts corrections from the website in that channel (reports.js).
    The page is public, so the form says so. KV keys: "page:<server>" { section: { text, at } }, "daily:<server>" { channel }, "day:<server>:<start>" (already posted). */
+import { failed, once } from './book.js';
 import { setReports } from './reports.js';
 const MIN = 60000, DAY = 86400000, MANAGE_GUILD = 0x20n, ADMIN = 8n, MAX = 1500, LATE = 180;
 export const SECTIONS = { news: 'News from the officers', buffs: 'Castle buffs', rules: 'Kingdom rules', more: 'Good to know' };
@@ -82,14 +83,13 @@ export async function kingdomJson(env) {
 }
 
 // Runs every minute. Posts once for each prep day; for the first three hours it catches up after a failed or missed run.
-export async function runDaily(env, guilds, now) {
+export async function runDaily(env, guilds, now, run) {
   const d = prepDay(now), sent = []; if (!d) return sent;
   const late = Math.floor((now - d.at) / MIN); if (late > LATE || late % 5) return sent;   // every five minutes, so the "already posted" note has time to spread
   for (const gid of Object.keys(guilds)) {
-    const c = await env.KV.get('daily:' + gid, 'json'), key = 'day:' + gid + ':' + d.at; if (!c || !c.channel || await env.KV.get(key)) continue;
-    await env.KV.put(key, '1', { expirationTtl: 172800 });
+    const c = await env.KV.get('daily:' + gid, 'json'), key = 'day:' + gid + ':' + d.at; if (!c || !c.channel || !(await once(env, key, now))) continue; if (run) run.left--;
     let r = null; try { r = await fetch('https://discord.com/api/v10/channels/' + c.channel + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(dailyPost(d.day, d.at, env.PLANNER_URL || '')) }); } catch (e) { /* no answer: it may have been posted, so do not try again */ }
-    if (r && !r.ok) await env.KV.delete(key);
+    if (r && !r.ok) await failed(env, key);
     sent.push({ gid, day: d.day, status: r ? r.status : 0 });
   }
   return sent;
