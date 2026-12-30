@@ -8,7 +8,7 @@ const list = (n, f) => Array.from({ length: n }, (_, k) => f(k)), pct = (x) => (
 // Every card of the page is named, so the page's own example cards are switched off.
 const cards = (speed, a) => '#c=' + speed + '~' + a.map((x) => x.join('.')).join('_');
 const HASH = {
-  gear: ([tier, stars, inf]) => { const now = tier * 4 + stars; return '#g=' + list(6, () => [now, inf, Math.min(now + 1, 37), inf, 1].join('.')).join('_'); },
+  gear: ([tier, stars, inf, open]) => { const now = tier * 4 + stars; return '#g=' + list(6, () => [now, inf, Math.min(now + 1, 37), inf, 1].join('.')).join('_') + ([0, 50, 60, 70, 80].includes(open) ? '&i=' + open : ''); },
   // Charms that are not in the plan get the same level twice, so they cost nothing. The page has no goal of 0, so those say 1.
   charms: ([a, b, n]) => cards('', list(6, (k) => [k, k * 3 < n ? 1 : 0].concat(...list(3, (l) => (k * 3 + l < n ? [a, b] : [a || 1, a || 1]))))),
   pets: ([p, a, done, goal]) => cards('', PETS.map(([, kind], k) => (k === p ? [k, 1, a, done, goal == null ? PET_KIND[kind].max : goal] : [k, 0]))),

@@ -29,7 +29,7 @@ const OPENS = Date.UTC(2027, 0, 4);   // Infusion in kingdom 174: an estimate fr
 // Satin in thousands for one Infusion level. Threads are 10 and Vision 2 per thousand Satin.
 export const infSatin = (l) => (l <= 60 ? l : l <= 70 ? 60 + 7.5 * (l - 60) : l < 80 ? 135 + 20 * (l - 70) : l === 80 ? 350 : 385);
 const infCost = (l) => { const s = infSatin(l); return [s, s * 10, s * 2]; };
-// The first 50 levels open together, then ten at a time. A player already past 50 has the block they are in.
+// The first 50 levels open together, then ten at a time. When a player does not say what is open: one already past 50 has the block they are in.
 const capFor = (inf) => Math.max(50, Math.ceil(inf / 10) * 10);
 
 const perInf = (i, l) => infSatin(l + 1) / (PER_LEVEL * GEAR[i][3]);
@@ -43,8 +43,8 @@ export function crossing(i, from) {
 }
 
 // Spends the materials on six matching pieces, best buy first. When the best buy is out of reach, takes the next one that fits.
-export function plan(i, inf, have) {
-  const cap = capFor(inf), left = have.slice(), p = Array.from({ length: PIECES }, () => ({ i, l: inf }));
+export function plan(i, inf, have, open) {
+  const cap = open == null ? capFor(inf) : Math.max(inf, open), left = have.slice(), p = Array.from({ length: PIECES }, () => ({ i, l: inf }));
   const fits = (c) => c.every((x, k) => x <= left[k] + 1e-6);
   for (;;) {
     const buys = [];
@@ -76,20 +76,22 @@ function groups(p) {
   return [...m].map(([k, n]) => '• ' + (n === PIECES ? 'All 6 pieces' : n + (n === 1 ? ' piece' : ' pieces')) + ': ' + k);
 }
 
-function advice(i, inf) {
-  const cap = capFor(inf), at = crossing(i, inf), next = label(i + 1), star = GEAR[i + 1].slice(0, 3);
+function advice(i, inf, open) {
+  const cap = open == null ? capFor(inf) : open, at = crossing(i, inf), next = label(i + 1), star = GEAR[i + 1].slice(0, 3);
   if (at === inf) return ['✅ **Buy the next star now:** ' + next, '', '**Cost**', '• One piece: ' + price(star), '• All 6: ' + price(star, PIECES)];
+  if (!cap) return ['✅ **Buy the next star:** ' + next, 'Infusion is not open in your kingdom yet, so a star is the only upgrade.', '', '**Cost**', '• One piece: ' + price(star), '• All 6: ' + price(star, PIECES)];
   if (inf >= cap) return ['✅ **You are at the Infusion cap (' + cap + ').** Buy ' + next + ', or save for the next Infusion levels. Those give more stats for your Satin.', '', '**Cost of the star**', '• One piece: ' + price(star), '• All 6: ' + price(star, PIECES)];
   const to = at === null ? cap : Math.min(at, cap), c = infTotal(inf, to);
   return ['✅ **Infuse to ' + to + (to < at || at === null ? ' (the cap)' : '') + ' first.** Then buy ' + next + '.', '',
     '**Infusion ' + inf + ' → ' + to + '**', '• One piece: ' + price(c), '• All 6: ' + price(c, PIECES), '**Then the star**', '• One piece: ' + price(star)];
 }
 
-// The /gear answer. have: [Satin, Threads, Vision] or null.
-export function gearAnswer(tier, stars, inf, have, now) {
-  const i = tier * 4 + stars, L = advice(i, inf);
+// The /gear answer. have: [Satin, Threads, Vision] or null. open: the highest Infusion level open in the kingdom (0 = none), or null when the player is not sure.
+export function gearAnswer(tier, stars, inf, have, now, open) {
+  if (open != null && inf > open) return { error: 'Your Infusion level now is higher than the level you picked as open. Check both.' };
+  const i = tier * 4 + stars, L = advice(i, inf, open);
   if (have) {
-    const r = plan(i, inf, [have[0] / 1000, have[1], have[2]]);
+    const r = plan(i, inf, [have[0] / 1000, have[1], have[2]], open);
     L.push('', '🎒 **Best way to spend your materials** (6 matching pieces)');
     if (r.kvk <= 0) L.push('Not enough for the next upgrade yet. Keep saving.');
     else {
@@ -98,6 +100,6 @@ export function gearAnswer(tier, stars, inf, have, now) {
       L.push('🏆 KvK: about ' + million(r.kvk) + ' points. Spend on **Day 5**.', 'Left over: ' + price(r.left));
     }
   }
-  if ((now || Date.now()) < OPENS && !inf) L.push('', 'ℹ️ Infusion should open here around <t:' + OPENS / 1000 + ':D> (estimate). It needs Town Center 22.');
+  if ((now || Date.now()) < OPENS && !inf && !open) L.push('', 'ℹ️ Infusion should open here around <t:' + OPENS / 1000 + ':D> (estimate). It needs Town Center 22.');
   return { title: label(i) + ', Infusion ' + inf, lines: L };
 }

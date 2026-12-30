@@ -72,7 +72,7 @@ The file is public, so it holds codes and dates only, never player IDs or names.
 
 ## Calculators
 
-`/calc` shows a private menu of ten calculators: governor gear, charms, pets, hero gear, hero stars, hero widgets, Truegold buildings, Master emblems, troops and VIP. `/gear`, `/charms`, `/pets` and `/herogear` open their form directly.
+`/calc` shows a private menu of ten calculators: governor gear, charms, pets, hero gear, hero stars, hero widgets, Truegold buildings, Master emblems, troops and VIP. `/gear`, `/charms`, `/pets` and `/herogear` open their form directly. `/gear` also asks which Infusion level is open in the kingdom; “Not sure” goes by the player's own level.
 
 1. Fill in the short pop-up form. The private answer shows the cost, the gain, and the KvK points with the best prep day to spend on.
 2. **Add my materials** shows what is short and how far the materials go. **Change numbers** reopens the form filled in. **Show everyone** posts the answer in the channel (only for people who can post there).

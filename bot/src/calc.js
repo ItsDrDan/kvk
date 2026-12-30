@@ -10,6 +10,8 @@ const EPHEMERAL = 64, COLOR = 0x5865f2;
 const ADMIN = 8n, MANAGE_GUILD = 0x20n, SEND = 0x800n, MANAGE_EVENTS = 1n << 33n;
 const TG9_OPENS = Date.UTC(2027, 1, 15);   // Truegold 9 and 10 in kingdom 174: an estimate
 
+const NOT_SURE = 1;                        // the /gear answer then goes by the player's own Infusion level
+
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 const levels = (a, b, word) => range(a, b).map((n) => [word + n, n]);
 const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many || one + 's');
@@ -24,9 +26,10 @@ export const CALCS = {
     fields: [
       { label: 'Your gear tier now', pick: PICK.map((n, v) => [n, v]) },
       { label: 'Stars on it now', pick: levels(0, 3, '').map(([n, v]) => [n + (v === 1 ? ' star' : ' stars'), v]) },
-      { label: 'Infusion level now', hint: '0 if you have not started', min: 0, max: MAX_INF, start: 0 }
+      { label: 'Infusion level now', hint: '0 if you have not started', min: 0, max: MAX_INF, start: 0 },
+      { label: 'Infusion open in my kingdom', pick: [['Not sure', NOT_SURE], ['Not open yet', 0]].concat([50, 60, 70, 80].map((n) => ['Up to level ' + n, n])), start: NOT_SURE, empty: true }   // empty: answers from before this question still work
     ],
-    answer: (v, have, now) => gearAnswer(v[0], v[1], v[2], have, now)
+    answer: (v, have, now) => gearAnswer(v[0], v[1], v[2], have, now, v[3] === NOT_SURE ? null : v[3])
   },
   charms: {
     emoji: '💎', name: 'Charms', mats: ['Charm Guides', 'Charm Designs'],
@@ -216,7 +219,7 @@ const menu = (open) => send('🧮 Kingshot calculators', ['Tap one, fill in the 
 export function form(id, v, have) {
   const c = CALCS[id];
   return { type: 9, data: { custom_id: cid('go', id, null, have), title: (c.name + ' calculator').slice(0, 45), components: c.fields.map((f, k) => {
-    const now = v && v[k] != null ? v[k] : v ? null : f.start;
+    const now = v && v[k] != null ? v[k] : v && !f.pick ? null : f.start;
     const box = f.pick
       ? { type: 3, custom_id: 'f' + k, required: true, placeholder: 'Tap to choose', options: f.pick.map(([label, value]) => Object.assign({ label, value: String(value) }, value === now ? { default: true } : {})) }
       : Object.assign({ type: 4, custom_id: 'f' + k, style: 1, required: !f.empty, max_length: 15, placeholder: f.empty ? 'You can leave this empty' : f.min + ' to ' + num(f.max) }, now == null ? {} : { value: String(now) });

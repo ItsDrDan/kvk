@@ -77,6 +77,14 @@ b = fill(press(m, 'Pets', 0), [0, 40, 0, '']); b.message = { flags: 0 }; ok(hand
 ok(['c:show:charms:zz.zz.zz:', 'c:show:nope::', 'c:mats:constructor::', 'c:zap:charms:1.2.3:', 'c:show:charms::'].every((id) => { const r = handleCalc({ type: 3, member, data: { custom_id: id } }, NOW); return r === null || r.data.flags === 64; }), 'made-up buttons are refused');
 ok(['gear', 'charms', 'pets', 'herogear'].every((n) => handleCalc({ type: 2, member, data: { name: n } }).type === 9), 'the four shortcuts open their forms');
 
+// ---------- /gear: which Infusion level is open ----------
+{ const q = handleCalc({ type: 2, member, data: { name: 'gear' } }), box = q.data.components[3], pick = (x) => box.component.options.map(x).join();
+  ok(q.data.components.length === 4 && box.label === 'Infusion open in my kingdom' && pick((o) => o.value) === '1,0,50,60,70,80' && box.component.options.filter((o) => o.default).map((o) => o.label).join() === 'Not sure', '/gear asks which Infusion level is open');
+  const get = (v) => handleCalc(fill(form('gear'), v), NOW), old = (act) => handleCalc({ type: 3, member, data: { custom_id: 'c:' + act + ':gear:4.0.1e:' }, message: { flags: 64 } }, NOW);
+  ok(/Infuse to 60 \(the cap\)/.test(say(get([6, 3, 50, 60]))) && /Infusion cap \(50\)/.test(say(get([6, 3, 50, 1]))) && /not open in your kingdom/.test(say(get([2, 0, 0, 0]))), 'the answer follows it');
+  ok(/Check your numbers/.test(say(get([4, 0, 63, 60]))) && press(get([4, 0, 63, 60]), 'Fix my numbers').data.components[3].component.options.find((o) => o.default).value === '60', 'a level above it can be fixed');
+  ok(!old('show').data.flags && old('mats').type === 9 && old('edit').data.components[3].component.options.find((o) => o.default).value === '1', 'buttons from before the question still work'); }
+
 // ---------- every calculator with many inputs ----------
 let odd = '', long = 0, ids = 0, n = 0;
 let seed = 7; const rnd = (k) => { seed = (seed * 48271) % 2147483647; return seed % k; };
