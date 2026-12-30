@@ -186,12 +186,17 @@ export const CALC_COMMANDS = [
   { name: 'herogear', description: 'Hero gear: XP, Forgehammers, Mithril and Mythic gear you need', contexts: [0] }
 ];
 
-// "600k", "1.2m", "600,000", "600.000" and "600 000" → a whole number; null when it is not one.
-export function amount(t) {
-  const s = String(t).trim().toLowerCase().replace(/[\s,_%]/g, ''), m = /^(\d+(?:\.\d+)?)([km]?)$/.exec(/^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
-  if (!m) return null;
-  const n = Number(m[1]) * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1);
-  return n <= 1e9 ? Math.round(n) : null;
+// Digits typed on Arabic, Japanese and Chinese keyboards, and the Russian letters for thousand and million, as plain ones.
+export const digits = (t) => String(t).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) & 15)).replace(/\u066b/g, '.').replace(/[\u066c\u060c\u3001]/g, ',').toLowerCase().replace(/к$/, 'k').replace(/м$/, 'm');
+/* "600k", "1.2m", "1,2m", "600,000", "600.000", "600 000" and "1.500,5" → a whole number; null when it is not one.
+   Many languages write 1.5 as 1,5. A comma or dot with three digits after it groups thousands; with fewer it is a decimal. With both, the last one is the decimal. */
+export function amount(t, most = 1e9) {
+  const m = /^([\d.,]+)([kmb]?)$/.exec(digits(t).replace(/[\s_%'’]/g, '')); if (!m) return null; let s = m[1]; const c = s.split(',').length - 1, d = s.split('.').length - 1;
+  if (c && d) { const dot = s.lastIndexOf('.') > s.lastIndexOf(','); if ((dot ? d : c) > 1 || !(dot ? /^\d+(,\d{2,3})*,\d{3}\./ : /^\d+(\.\d{3})+,/).test(s)) return null; s = dot ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.'); }
+  else if (c) s = /^\d+(,\d{2,3})*,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s) && !m[2]) s = s.replace(/\./g, '');
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s) * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]] || 1); return n <= most ? Math.round(n) : null;
 }
 
 const pack = (a) => (a || []).map((x) => (x == null ? '' : x.toString(36))).join('.');
