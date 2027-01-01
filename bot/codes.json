@@ -2,6 +2,7 @@
   "kingdom": "174",
   "codes": [
     { "code": "KS2027", "date": "2026-12-29", "status": "redeemed" },
-    { "code": "EVENT104", "date": "2026-12-31", "status": "redeemed" }
+    { "code": "EVENT104", "date": "2026-12-31", "status": "redeemed" },
+    { "code": "LUCKY27", "date": "2026-12-31", "status": "redeemed" }
   ]
 }
